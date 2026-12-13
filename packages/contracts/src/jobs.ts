@@ -17,10 +17,28 @@ const field = z
 	.min(1)
 	.max(4000)
 	.regex(/^[^\0]+$/);
+const line = (max: number) =>
+	z
+		.string()
+		.trim()
+		.min(1)
+		.max(max)
+		.regex(/^[^\0\r\n]+$/);
+// Textes exacts à dessiner dans le visuel complet, relus avec lui.
+export const visual = z.strictObject({
+	title: line(60),
+	highlight: line(60),
+	tagline: line(80),
+	labels: z.array(line(30)).max(2).optional(),
+	brand: line(40).optional(),
+	website: line(60).optional(),
+});
+export type Visual = z.infer<typeof visual>;
 export const copy = z.strictObject({
 	scenario: field,
 	facebook: field,
 	instagram: field,
+	visual: visual.optional(),
 });
 export const incident = z.strictObject({
 	code: z.enum([

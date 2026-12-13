@@ -90,8 +90,14 @@ export function catalog(studio: Studio, remote?: { brandId: string }) {
 			});
 		}
 	});
-	server.registerTool("campaign_generate", { inputSchema: generate }, (v) =>
-		call(() => studio.jobs.generate(v)),
+	server.registerTool(
+		"campaign_generate",
+		{
+			description:
+				"Lance rédaction puis image. La tâche image rend renderId, visuel final avec ses textes, à relire avec visual_preview puis à passer à campaign_prepare sans visual_compose.",
+			inputSchema: generate,
+		},
+		(v) => call(() => studio.jobs.generate(v)),
 	);
 	server.registerTool("generation_status", { inputSchema: job }, (v) =>
 		call(() => studio.jobs.status(v.jobId)),

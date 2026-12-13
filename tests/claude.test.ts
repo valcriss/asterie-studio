@@ -15,7 +15,8 @@ process.stdin.on("data", (c) => (input += c)).on("end", () => {
   const brief = JSON.parse(input.split("\\n").at(-1)).brief;
   const reply = (value) => console.log(JSON.stringify(value));
   const text = JSON.stringify({ args: process.argv.slice(2), key: process.env.ANTHROPIC_API_KEY ?? null });
-  if (brief === "ok") reply({ is_error: false, structured_output: { scenario: text, facebook: "limit 401", instagram: "b" } });
+  if (brief === "ok") reply({ is_error: false, structured_output: { scenario: text, facebook: "limit 401", instagram: "b", visual: { title: "60 €", highlight: "ou 15 € ?", tagline: "Quatre semaines." } } });
+  if (brief === "plain") reply({ is_error: false, structured_output: { scenario: "a", facebook: "b", instagram: "c" } });
   if (brief === "session") reply({ is_error: true, result: "Not logged in · Please run /login" });
   if (brief === "quota") reply({ is_error: true, result: "You've hit your usage limit" });
   if (brief === "invalid") reply({ is_error: false, structured_output: { facebook: "a" } });
@@ -45,6 +46,7 @@ test("rédaction sans outils, sans MCP et sans clé facturée", async () => {
 		expect(seen.args.slice(0, 3)).toEqual(["-p", "--tools", ""]);
 		expect(seen.args).toContain("--strict-mcp-config");
 		expect(result.facebook).toBe("limit 401");
+		expect(result.visual?.title).toBe("60 €");
 	} finally {
 		delete process.env.ANTHROPIC_API_KEY;
 	}
@@ -53,6 +55,7 @@ test.each([
 	["session", "SESSION_EXPIRED"],
 	["quota", "QUOTA_EXHAUSTED"],
 	["invalid", "INVALID_TEXT"],
+	["plain", "INVALID_TEXT"],
 	["garbage", "UNKNOWN_RESULT"],
 	["slow", "UNKNOWN_RESULT"],
 ])("incident %s", async (brief, code) => {

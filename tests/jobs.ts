@@ -166,6 +166,7 @@ export async function checkJobs(
 		}
 		for (const jobId of batch.jobIds)
 			expect((await jobs.status(jobId)).state).toBe("succeeded");
+		await checkFullVisual(studio, brand, token);
 		await checkPosts(
 			sql,
 			brand,
@@ -180,4 +181,72 @@ export async function checkJobs(
 	}
 }
 
+import sharp from "sharp";
 import { checkPosts } from "./posts.js";
+
+async function checkFullVisual(
+	studio: ReturnType<typeof service>,
+	brand: string,
+	token: string,
+) {
+	const { jobs } = studio;
+	const { destinations } = await studio.brand(brand);
+	const { campaignId } = await studio.create(
+		{
+			brandId: brand,
+			brief: "Visuel complet",
+			startDate: "2027-02-01",
+			endDate: "2027-02-07",
+			destinationIds: destinations.map((d) => d.id),
+		},
+		randomUUID(),
+	);
+	const text = { title: "60 €", highlight: "ou 15 € ?", tagline: "Une." };
+	async function draw(width: number, height: number) {
+		const [writing, drawing] = (
+			await jobs.generate({
+				campaignId,
+				topicCount: 1,
+				referenceIds: [],
+				requestId: randomUUID(),
+			})
+		).jobIds as [string, string];
+		await jobs.manual({
+			jobId: writing,
+			requestId: randomUUID(),
+			result: { scenario: "s", facebook: "f", instagram: "i", visual: text },
+		});
+		const task = await jobs.claim("image", randomUUID(), token);
+		if (task?.jobId !== drawing) throw Error("Illustration absente");
+		const bytes = await sharp({
+			create: { width, height, channels: 3, background: "#00875f" },
+		})
+			.png()
+			.toBuffer();
+		await jobs.act(
+			"image",
+			drawing,
+			"result",
+			randomUUID(),
+			task.leaseToken,
+			bytes,
+		);
+		return jobs.status(drawing);
+	}
+	expect(await draw(1448, 1086)).toMatchObject({
+		state: "failed",
+		errorCode: "INVALID_PNG",
+	});
+	const done = await draw(1122, 1402);
+	const { renderId } = done.result;
+	expect((await studio.media.preview(renderId)).metadata).toMatchObject({
+		width: 1080,
+		height: 1350,
+	});
+	const prepared = await studio.posts.prepare({
+		requestId: randomUUID(),
+		campaignId,
+		items: [{ imageJobId: done.jobId, renderId }],
+	});
+	expect(prepared.posts).toHaveLength(2);
+}

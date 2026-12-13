@@ -35,7 +35,7 @@ process.stdin.on("data", (c) => (input += c)).on("end", () => {
     fs.writeFileSync(path.join(folder, "a.png"), bytes);
     if (brief === "two") fs.writeFileSync(path.join(folder, "b.png"), bytes);
   }
-  if (brief === "args") fs.writeFileSync(path.join(process.env.CODEX_HOME, "args.json"), JSON.stringify({ args: process.argv.slice(2), key: process.env.OPENAI_API_KEY ?? null, scenario }));
+  if (brief === "args") fs.writeFileSync(path.join(process.env.CODEX_HOME, "args.json"), JSON.stringify({ args: process.argv.slice(2), key: process.env.OPENAI_API_KEY ?? null, scenario, input }));
   emit({ type: "turn.completed" });
 });
 `;
@@ -67,6 +67,9 @@ test("image propre à l’exécution, extensions et shell désactivés", async (
 		expect(Buffer.from(bytes)).toEqual(png);
 		const seen = JSON.parse(await readFile(join(folder, "args.json"), "utf8"));
 		expect(seen.key).toBeNull();
+		// La zone illustrée du gabarit est en paysage et le titre reste hors image.
+		expect(seen.input).toContain("Format paysage 4:3");
+		expect(seen.input).not.toContain("pour un titre");
 		const before = seen.args.slice(0, seen.args.indexOf("exec"));
 		for (const feature of ["apps", "plugins", "remote_plugin", "shell_tool"])
 			expect(before).toContain(feature);
@@ -76,6 +79,14 @@ test("image propre à l’exécution, extensions et shell désactivés", async (
 	} finally {
 		delete process.env.OPENAI_API_KEY;
 	}
+});
+test("avec des textes, la consigne demande le visuel complet en 4:5", async () => {
+	const visual = { title: "60 €", highlight: "ou 15 € ?", tagline: "Une." };
+	await draw()({ ...scene("args"), visual }, [], signal());
+	const seen = JSON.parse(await readFile(join(folder, "args.json"), "utf8"));
+	expect(seen.input).toContain("portrait 4:5");
+	expect(seen.input).not.toContain("aucun texte ni logo");
+	expect(JSON.parse(seen.input.split("\n").at(-1)).textes).toEqual(visual);
 });
 test("les PNG natifs de plus de sept jours sont purgés", async () => {
 	const old = join(folder, "generated_images", "ancien");

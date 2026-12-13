@@ -94,7 +94,13 @@ export const openapi = {
 								attempt: z.int(),
 								prerequisiteId: id.nullable(),
 								result: z
-									.union([copy, z.strictObject({ assetId: id })])
+									.union([
+										copy,
+										z.strictObject({
+											assetId: id,
+											renderId: id.optional(),
+										}),
+									])
 									.nullable(),
 								errorCode: z.string().nullable(),
 								enginePause: z.string().nullable(),

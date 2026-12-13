@@ -53,3 +53,9 @@ Par défaut, la connexion ChatGPT charge dans le conteneur les extensions du com
 `WORKER_MODE=codex` sert le rôle image. Le worker récupère les références de sa tâche, les place dans un répertoire vide, lance `codex exec` avec les désactivations ci-dessus, puis dépose l’unique PNG de cette exécution. Fichier absent, multiple, trop lourd ou non PNG produit un incident typé. La présence d’une clé API ou d’un jeton refuse le démarrage. Délai maximal de 8 minutes.
 
 Le message de session absente a été observé en réel, celui de quota une fois avant l’adaptateur. Non déployé : image contenant le CLI, volume de session privé, sortie réseau pour le seul worker image et purge des PNG natifs restent à faire.
+
+## Visuel complet (D24)
+
+Quand la rédaction fournit `visual` (titre, suite, accroche, deux étiquettes au plus, nom et site facultatifs), la consigne Codex demande un portrait 4:5 avec exactement ces textes, dans le style des références jointes. La tâche image rend `assetId` (PNG natif) et `renderId` (1080 × 1350, spécification `generated-v1`). `visual_preview` puis `campaign_prepare` s’utilisent directement, sans `visual_compose`. Pour corriger un texte après préparation : nouvelle génération, puis `post_update` avec le nouveau rendu. Sans `visual`, par exemple après un import manuel de texte, Codex produit une illustration seule en 4:3 pour le gabarit.
+
+Essai du 14 décembre 2026 sur abonnements, avec une image de référence : rédaction puis dessin réussis, textes et montants relus exacts, PNG 1122 × 1402. Un seul essai ne mesure pas le taux d’erreur.

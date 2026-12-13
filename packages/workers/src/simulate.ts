@@ -82,7 +82,11 @@ export async function runOne(
 			references.push(await reference(prefix, task.leaseToken, assetId));
 		return png(
 			await engine.image(
-				{ ...input, scenario: task.copy?.scenario ?? "" },
+				{
+					...input,
+					scenario: task.copy?.scenario ?? "",
+					visual: task.copy?.visual,
+				},
 				references,
 				lease.signal,
 			),

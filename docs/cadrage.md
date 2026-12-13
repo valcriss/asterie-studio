@@ -60,7 +60,7 @@ flowchart TD
 | Serveur Studio | Exposer les outils MCP, conserver les versions, distribuer les tâches et vérifier les validations avant chaque envoi. |
 | Claude Code CLI | Proposer les sujets, scénarios et légendes adaptées aux deux réseaux. |
 | Codex CLI | Produire les illustrations à partir des références sélectionnées. |
-| Composition graphique | Ajouter logo officiel, textes, montants et signature. Peut rester intégrée au serveur au départ. |
+| Composition graphique | Mettre les visuels générés au format ; ajouter logo, textes, montants et signature aux illustrations importées sans textes. Les visuels générés portent leurs textes ([D24](decisions.md)). |
 | PostgreSQL et volumes persistants | Conserver respectivement l’état des campagnes et les fichiers. Une table de tâches suffit au démarrage. |
 | Postiz | Détenir les connexions sociales, gérer le calendrier et diffuser les publications. Son calendrier fait foi après programmation. |
 | n8n | Déclencher ultérieurement la préparation hebdomadaire et les notifications. Le parcours manuel doit fonctionner sans n8n. |

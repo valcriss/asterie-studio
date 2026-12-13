@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import type { Sql, TransactionSql } from "postgres";
+import sharp from "sharp";
 import type { z } from "zod";
 import {
 	copy,
@@ -7,6 +8,7 @@ import {
 	incident,
 	type Kind,
 	type manual,
+	type Visual,
 } from "../../contracts/src/jobs.js";
 import { Failure } from "./db.js";
 import type { media } from "./media.js";
@@ -20,6 +22,7 @@ function expired(): never {
 	throw new Failure(409, "LEASE_EXPIRED", "Bail expiré ou invalide");
 }
 type Action = "heartbeat" | "result" | "failure";
+const final = { width: 1080, height: 1350 };
 export function queue(
 	sql: Sql,
 	brand: string,
@@ -47,6 +50,35 @@ export function queue(
 			await tx`insert into audit_events(actor_id,action,entity_id,correlation_id,details) values(${actor},${op},${brand},${key},${tx.json({ digest })})`;
 			return result;
 		}) as Promise<T>;
+	}
+	// Le visuel complet est mis au format publié. Un autre rapport couperait les textes.
+	async function finish(
+		tx: TransactionSql,
+		jobId: string,
+		bytes: Buffer,
+		sourceId: string,
+		brandVersionId: string,
+		text: Visual,
+	) {
+		const meta = await sharp(bytes).metadata();
+		if (Math.abs(meta.width / meta.height - final.width / final.height) > 0.02)
+			return null;
+		const output = await sharp(bytes)
+			.resize(final.width, final.height)
+			.png()
+			.toBuffer();
+		const { assetId } = await storage.generated(tx, output, "render");
+		const spec = {
+			version: "generated-v1",
+			...final,
+			text,
+			sourceId,
+			brandVersionId,
+			sourceSha256: hash(bytes),
+			outputSha256: hash(output),
+		};
+		await tx`insert into portraits(asset_id,brand_id,source_id,brand_version_id,principal_id,request_id,payload_hash,spec) values(${assetId},${brand},${sourceId},${brandVersionId},${actor},${jobId},${spec.sourceSha256},${tx.json(spec)})`;
+		return assetId;
 	}
 	return {
 		generate(input: z.infer<typeof generate>) {
@@ -139,7 +171,7 @@ export function queue(
 				[kind, id, proof, Buffer.isBuffer(body) ? hash(body) : body],
 				async (tx) => {
 					const [row] =
-						await tx`select attempt from jobs where brand_id=${brand} and id=${id} and kind=${kind} and state='running' and holder=${actor} and lease_token_hash=${proof} and lease_until>clock_timestamp() for update`;
+						await tx`select attempt,input,(select result from jobs p where p.id=jobs.prerequisite_id) as copy from jobs where brand_id=${brand} and id=${id} and kind=${kind} and state='running' and holder=${actor} and lease_token_hash=${proof} and lease_until>clock_timestamp() for update`;
 					if (!row) expired();
 					if (action === "heartbeat") {
 						const done =
@@ -148,7 +180,10 @@ export function queue(
 						return {};
 					}
 					let code: string | null = null;
-					let result: z.infer<typeof copy> | { assetId: string } | null = null;
+					let result:
+						| z.infer<typeof copy>
+						| { assetId: string; renderId?: string }
+						| null = null;
 					if (action === "failure") code = incident.parse(body).code;
 					else if (kind === "text") {
 						const parsed = copy.safeParse(body);
@@ -156,7 +191,21 @@ export function queue(
 						else code = "INVALID_TEXT";
 					} else if (Buffer.isBuffer(body)) {
 						try {
-							result = await storage.generated(tx, body);
+							const source = await storage.generated(tx, body);
+							const text: Visual | undefined = row.copy?.visual;
+							if (!text) result = source;
+							else {
+								const renderId = await finish(
+									tx,
+									id,
+									body,
+									source.assetId,
+									row.input.versionId,
+									text,
+								);
+								if (renderId) result = { ...source, renderId };
+								else code = "INVALID_PNG";
+							}
 						} catch (e) {
 							if (!(e instanceof Failure) || ![413, 415].includes(e.status))
 								throw e;

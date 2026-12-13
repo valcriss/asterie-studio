@@ -310,6 +310,57 @@
                                   "minLength": 1,
                                   "maxLength": 4000,
                                   "pattern": "^[^\\0]+$"
+                                },
+                                "visual": {
+                                  "type": "object",
+                                  "properties": {
+                                    "title": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 60,
+                                      "pattern": "^[^\\0\\r\\n]+$"
+                                    },
+                                    "highlight": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 60,
+                                      "pattern": "^[^\\0\\r\\n]+$"
+                                    },
+                                    "tagline": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 80,
+                                      "pattern": "^[^\\0\\r\\n]+$"
+                                    },
+                                    "labels": {
+                                      "maxItems": 2,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 30,
+                                        "pattern": "^[^\\0\\r\\n]+$"
+                                      }
+                                    },
+                                    "brand": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 40,
+                                      "pattern": "^[^\\0\\r\\n]+$"
+                                    },
+                                    "website": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 60,
+                                      "pattern": "^[^\\0\\r\\n]+$"
+                                    }
+                                  },
+                                  "required": [
+                                    "title",
+                                    "highlight",
+                                    "tagline"
+                                  ],
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
@@ -323,6 +374,11 @@
                               "type": "object",
                               "properties": {
                                 "assetId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "renderId": {
                                   "type": "string",
                                   "format": "uuid",
                                   "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
@@ -564,6 +620,57 @@
                               "minLength": 1,
                               "maxLength": 4000,
                               "pattern": "^[^\\0]+$"
+                            },
+                            "visual": {
+                              "type": "object",
+                              "properties": {
+                                "title": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 60,
+                                  "pattern": "^[^\\0\\r\\n]+$"
+                                },
+                                "highlight": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 60,
+                                  "pattern": "^[^\\0\\r\\n]+$"
+                                },
+                                "tagline": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[^\\0\\r\\n]+$"
+                                },
+                                "labels": {
+                                  "maxItems": 2,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 30,
+                                    "pattern": "^[^\\0\\r\\n]+$"
+                                  }
+                                },
+                                "brand": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 40,
+                                  "pattern": "^[^\\0\\r\\n]+$"
+                                },
+                                "website": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 60,
+                                  "pattern": "^[^\\0\\r\\n]+$"
+                                }
+                              },
+                              "required": [
+                                "title",
+                                "highlight",
+                                "tagline"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -900,6 +1007,57 @@
                     "minLength": 1,
                     "maxLength": 4000,
                     "pattern": "^[^\\0]+$"
+                  },
+                  "visual": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 60,
+                        "pattern": "^[^\\0\\r\\n]+$"
+                      },
+                      "highlight": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 60,
+                        "pattern": "^[^\\0\\r\\n]+$"
+                      },
+                      "tagline": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80,
+                        "pattern": "^[^\\0\\r\\n]+$"
+                      },
+                      "labels": {
+                        "maxItems": 2,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 30,
+                          "pattern": "^[^\\0\\r\\n]+$"
+                        }
+                      },
+                      "brand": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40,
+                        "pattern": "^[^\\0\\r\\n]+$"
+                      },
+                      "website": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 60,
+                        "pattern": "^[^\\0\\r\\n]+$"
+                      }
+                    },
+                    "required": [
+                      "title",
+                      "highlight",
+                      "tagline"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [

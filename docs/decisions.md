@@ -68,3 +68,7 @@ L’utilisateur maintient les moteurs Claude et Codex sur ses abonnements person
 ## D23 — 13 décembre 2026
 
 Construire les images des workers réels sur l’hôte depuis le dépôt, sans les publier : elles embarquent Claude Code, dont la redistribution dans un registre public n’est pas prévue. Base Debian comme lors des essais P0, versions des CLI épinglées. Chaque worker reçoit son volume de session et son propre réseau sortant, fermé par défaut. La simulation reste le comportement par défaut. Voir deploy/workers.Dockerfile et le guide de déploiement.
+
+## D24 — 14 décembre 2026
+
+Le moteur d’image produit le visuel complet, textes et logo compris, à la demande du titulaire : les compositions par gabarit restaient trop éloignées des références. Claude rédige les textes exacts (champ visual), Codex les dessine en s’appuyant sur les références, Studio met le résultat au format 1080 × 1350 et l’enregistre comme rendu préparable. Un autre rapport d’image est refusé pour ne pas couper les textes. Conséquences acceptées : un mot, un montant ou le logo peuvent être faux, la relecture avant accord est indispensable (D03) et toute correction impose une nouvelle génération. Le gabarit portrait-v1 reste disponible pour les illustrations importées sans textes. Cela remplace, pour les visuels générés, l’ajout des textes par composition prévu au cadrage.
