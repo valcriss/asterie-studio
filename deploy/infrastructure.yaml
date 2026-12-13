@@ -89,27 +89,33 @@ services:
       HTTP_TOKEN_FILE: /run/secrets/image_token
   text-worker:
     <<: *process
-    image: "${STUDIO_IMAGE}"
+    image: "${TEXT_WORKER_IMAGE:?Image du worker text requise}"
+    pull_policy: "${TEXT_WORKER_PULL_POLICY:-missing}"
+    pids_limit: 256
     command: ["node","dist/packages/workers/src/main.js"]
     depends_on:
       text-api: {condition: service_healthy}
-    networks: [text]
+    networks: [text, text_egress]
     secrets: [text_token]
+    volumes: [text_session:/home/node]
     environment:
-      WORKER_MODE: simulated
+      WORKER_MODE: "${TEXT_WORKER_MODE:-simulated}"
       WORKER_HOST: text-api
       WORKER_PORT: "8080"
       WORKER_TOKEN_FILE: /run/secrets/text_token
   image-worker:
     <<: *process
-    image: "${STUDIO_IMAGE}"
+    image: "${IMAGE_WORKER_IMAGE:?Image du worker image requise}"
+    pull_policy: "${IMAGE_WORKER_PULL_POLICY:-missing}"
+    pids_limit: 256
     command: ["node","dist/packages/workers/src/main.js"]
     depends_on:
       image-api: {condition: service_healthy}
-    networks: [image]
+    networks: [image, image_egress]
     secrets: [image_token]
+    volumes: [image_session:/home/node]
     environment:
-      WORKER_MODE: simulated
+      WORKER_MODE: "${IMAGE_WORKER_MODE:-simulated}"
       WORKER_HOST: image-api
       WORKER_PORT: "8080"
       WORKER_TOKEN_FILE: /run/secrets/image_token
@@ -128,12 +134,17 @@ networks:
   data: {internal: true}
   text: {internal: true}
   image: {internal: true}
+  # Fermés en simulation. Passer à "false" uniquement avec le moteur réel correspondant.
+  text_egress: {internal: "${TEXT_EGRESS_INTERNAL:-true}"}
+  image_egress: {internal: "${IMAGE_EGRESS_INTERNAL:-true}"}
   edge:
     external: true
     name: "${STUDIO_EDGE:-studio_edge}"
 volumes:
   pgdata:
   media:
+  text_session:
+  image_session:
 secrets:
   admin_password: {file: "${STUDIO_SECRETS_DIR:?Répertoire privé requis}/admin_password"}
   studio_password: {file: "${STUDIO_SECRETS_DIR:?Répertoire privé requis}/studio_password"}

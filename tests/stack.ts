@@ -12,6 +12,8 @@ const env = {
 	...process.env,
 	STUDIO_IMAGE: "asterie-studio:local",
 	STUDIO_OPS_IMAGE: "asterie-ops:local",
+	TEXT_WORKER_IMAGE: "asterie-studio:local",
+	IMAGE_WORKER_IMAGE: "asterie-studio:local",
 	STUDIO_EDGE: edge,
 	STUDIO_SECRETS_DIR: secrets,
 	BRAND_ID: randomUUID(),
@@ -46,7 +48,7 @@ try {
 	// Infrastructure ne déduit les identifiants GHCR que des expressions reconnues.
 	const template = await readFile("deploy/infrastructure.yaml", "utf8");
 	for (const [name, count] of [
-		["STUDIO_IMAGE", 5],
+		["STUDIO_IMAGE", 3],
 		["STUDIO_OPS_IMAGE", 1],
 	] as const) {
 		assert.equal(template.split(`image: "\${${name}}"`).length - 1, count);

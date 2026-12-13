@@ -55,4 +55,6 @@ Découper chaque lot en changements testables. À chaque fin de session, ajouter
 
 | 13 décembre 2026 | P5, moteur image | Adaptateur Codex (`WORKER_MODE=codex`), extensions, terminal et navigateur désactivés. lint, typecheck, test (21), test:integration et git diff --check réussis. Code compilé exécuté avec le vrai Codex : PNG de 3 Mo en 69 s. | Non déployé. Préparer les images Docker, les sessions et le réseau sortant des deux workers. |
 
+| 13 décembre 2026 | P5, préparation du déploiement | Images text-worker et image-worker construites en local (1,2 et 1,4 Go). test:stack réussi en simulation. Avec les vrais workers sans session : démarrage en lecture seule, SESSION_EXPIRED pour les deux, sans sortie réseau. lint, typecheck, test (22) réussis. | Construire sur monserveur, réviser la stack, connecter les comptes, essayer une campagne réelle. |
+
 **Critère de sortie MVP** — depuis une conversation neuve, retrouver la campagne, afficher les visuels, corriger une légende, approuver une sélection et vérifier les créneaux correspondants dans Postiz. Aucune destination non sélectionnée ne doit recevoir de publication.

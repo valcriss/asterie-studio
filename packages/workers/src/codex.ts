@@ -31,6 +31,7 @@ const disabled = [
 	"shell_tool",
 ];
 const maxBytes = 5 * 1024 * 1024;
+const retention = 7 * 24 * 60 * 60 * 1000;
 const signature = "89504e470d0a1a0a";
 
 const prompt = ({ brief, charter, scenario }: Scene) =>
@@ -59,6 +60,17 @@ function events(stdout: string) {
 		if (event?.type === "turn.failed") failure += JSON.stringify(event.error);
 	}
 	return { thread, completed, failure };
+}
+
+// Les PNG natifs restent sept jours pour diagnostic.
+async function purge(home: string) {
+	const root = join(home, "generated_images");
+	for (const name of await readdir(root).catch(() => [])) {
+		const folder = join(root, name);
+		const stats = await lstat(folder).catch(() => null);
+		if (stats?.isDirectory() && Date.now() - stats.mtimeMs > retention)
+			await rm(folder, { recursive: true, force: true });
+	}
 }
 
 // Seul l’unique PNG du répertoire propre à cette exécution est accepté.
@@ -92,6 +104,7 @@ export function codexIllustrator({
 	return async (input, references, signal) => {
 		const cwd = await mkdtemp(join(tmpdir(), "studio-codex-"));
 		try {
+			await purge(home);
 			const images: string[] = [];
 			for (const [index, bytes] of references.entries()) {
 				const path = join(cwd, `reference-${index + 1}.png`);

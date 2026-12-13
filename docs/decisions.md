@@ -64,3 +64,7 @@ L’utilisateur choisit Claude comme client MCP à la place de Codex Desktop. Le
 ## D22 — 13 décembre 2026
 
 L’utilisateur maintient les moteurs Claude et Codex sur ses abonnements personnels après avoir été informé des réserves : les conditions grand public d’Anthropic restreignent l’accès automatisé hors clé API et, dans la version lue, l’usage commercial ; OpenAI recommande une clé API pour l’automatisation et ses conditions européennes restreignent l’extraction programmée. Options écartées : rédaction en conversation avec dépôt manuel des illustrations, ou clés API contraires à D04. Le risque porté sur les comptes est accepté, sans constituer un avis juridique. Lancements uniquement à la demande du titulaire, sans contournement de quota ni de restriction, avec import manuel en secours. D10 reste ouvert. Pages consultées : https://www.anthropic.com/legal/consumer-terms, https://openai.com/policies/terms-of-use/.
+
+## D23 — 13 décembre 2026
+
+Construire les images des workers réels sur l’hôte depuis le dépôt, sans les publier : elles embarquent Claude Code, dont la redistribution dans un registre public n’est pas prévue. Base Debian comme lors des essais P0, versions des CLI épinglées. Chaque worker reçoit son volume de session et son propre réseau sortant, fermé par défaut. La simulation reste le comportement par défaut. Voir deploy/workers.Dockerfile et le guide de déploiement.

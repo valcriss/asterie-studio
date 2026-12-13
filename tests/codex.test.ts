@@ -1,4 +1,12 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+	access,
+	mkdir,
+	mkdtemp,
+	readFile,
+	rm,
+	utimes,
+	writeFile,
+} from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -68,6 +76,14 @@ test("image propre à l’exécution, extensions et shell désactivés", async (
 	} finally {
 		delete process.env.OPENAI_API_KEY;
 	}
+});
+test("les PNG natifs de plus de sept jours sont purgés", async () => {
+	const old = join(folder, "generated_images", "ancien");
+	await mkdir(old, { recursive: true });
+	const past = new Date(Date.now() - 8 * 86400000);
+	await utimes(old, past, past);
+	await draw()(scene("kept"), [], signal());
+	await expect(access(old)).rejects.toThrow();
 });
 test.each([
 	["session", "SESSION_EXPIRED"],

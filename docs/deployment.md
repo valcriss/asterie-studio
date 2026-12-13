@@ -8,6 +8,38 @@ Importer [Studio](../deploy/infrastructure.yaml) avec init.sh et [Postiz](../dep
 
 Créer les cinq fichiers admin_password, studio_password, backup_key, image_token et text_token avec des valeurs indépendantes de 32 octets en hexadécimal dans STUDIO_SECRETS_DIR, répertoire privé hors dépôt. Conserver la clé de sauvegarde hors hôte de façon sécurisée. Les variables sensibles Postiz sont gérées par Infrastructure. Les API privées texte et image accèdent à la base. Les workers simulés accèdent uniquement à leur API. Aucun lien de publication entre les deux stacks.
 
+## Activer les moteurs réels
+
+Le serveur Studio déployé convient, seuls les deux workers changent. Leurs images sont construites sur l’hôte et ne sont pas publiées (D23). Depuis monserveur, avec le SHA complet du commit validé :
+
+```sh
+SHA=<sha-complet>
+for role in text image; do
+  docker build -f deploy/workers.Dockerfile --target $role-worker \
+    -t asterie-$role-worker:$SHA "https://github.com/valcriss/asterie-studio.git#$SHA"
+done
+```
+
+La stack exige désormais `TEXT_WORKER_IMAGE` et `IMAGE_WORKER_IMAGE`, y compris en simulation, où elles reprennent la valeur de `STUDIO_IMAGE`. Pour activer un moteur, renseigner ensemble les quatre variables de son rôle.
+
+| Variable | Texte | Image |
+| --- | --- | --- |
+| `*_WORKER_IMAGE` | `asterie-text-worker:<sha>` | `asterie-image-worker:<sha>` |
+| `*_WORKER_PULL_POLICY` | `never` | `never` |
+| `*_WORKER_MODE` | `claude` | `codex` |
+| `*_EGRESS_INTERNAL` | `false` | `false` |
+
+Après déploiement, le titulaire connecte chaque compte dans son conteneur, sans copier de session depuis un autre poste :
+
+```sh
+docker exec -it asterie-studio-text-worker-1 claude auth login
+docker exec -it asterie-studio-image-worker-1 codex login --device-auth
+```
+
+Une tâche demandée avant la connexion suspend le moteur : utiliser `engine_resume` ensuite. Les sessions vivent dans les volumes `text_session` et `image_session`, hors sauvegarde. La sortie réseau des workers n’est pas filtrée par destination.
+
+Retour arrière : supprimer les variables de mode, de sortie et de politique de tirage, remettre les images des workers sur `STUDIO_IMAGE`, redéployer.
+
 ## Publication d’une version
 
 Pousser un tag de version, par exemple `1.2.3`, `v1.2.3` ou `1.2.3-rc.1`, sur le commit validé. Les métadonnées SemVer avec + sont exclues. Le workflow images.yml rejoue les contrôles de la CI, y compris PostgreSQL, la stack simulée et la restauration, avant connexion au registre. Il publie les images Linux AMD64 asterie-studio et asterie-ops sous ghcr.io/valcriss, chacune avec le SHA complet et le tag Git exact. Le lancement manuel sur main conserve uniquement le SHA. Aucun alias latest ni déploiement automatique. Le label OCI org.opencontainers.image.source du Dockerfile lie les deux images au dépôt.
