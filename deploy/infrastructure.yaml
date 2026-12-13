@@ -1,0 +1,139 @@
+x-process: &process
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: ["/tmp:size=64m,noexec,nosuid,nodev"]
+  pids_limit: 128
+  mem_limit: 1g
+  cpus: 1.0
+
+x-env: &env
+  STUDIO_DATABASE: asterie_studio
+  STUDIO_DB_PASSWORD_FILE: /run/secrets/studio_password
+  MEDIA_DIR: /media-studio
+  BRAND_ID: "${BRAND_ID:?UUID de marque requis}"
+  TZ: Europe/Paris
+  WORKER_MODE: simulated
+  PUBLISH_ENABLED: "false"
+  POSTIZ_SIMULATION: "0"
+
+x-api: &api
+  <<: *process
+  volumes: [media:/media-studio]
+  depends_on:
+    postgres: {condition: service_healthy}
+  healthcheck:
+    test: ["CMD","node","-e","fetch('http://127.0.0.1:8080/health/ready').then(r=>process.exit(r.ok?0:1))"]
+    interval: 15s
+    start_period: 8s
+    timeout: 5s
+    retries: 5
+
+services:
+  postgres:
+    image: postgres:17-alpine@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
+    restart: unless-stopped
+    mem_limit: 768m
+    networks: [data]
+    environment:
+      POSTGRES_DB: asterie_studio
+      POSTGRES_PASSWORD_FILE: /run/secrets/admin_password
+    secrets: [admin_password, studio_password]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init.sh:/docker-entrypoint-initdb.d/10-studio.sh:ro
+    healthcheck:
+      test: ["CMD","pg_isready","-h","127.0.0.1","-U","postgres","-d","asterie_studio"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  studio-mcp:
+    <<: *api
+    image: "${STUDIO_IMAGE:?Image Studio requise}"
+    command: ["node","dist/packages/server/src/remote-main.js"]
+    networks: [data,edge]
+    secrets: [studio_password]
+    environment:
+      <<: *env
+      PRINCIPAL_ID: "${PRINCIPAL_ID:?UUID utilisateur requis}"
+      MCP_ORIGIN: https://studio.asterie.eu
+      MCP_ISSUER: "${MCP_ISSUER:-https://auth.asterie.eu/application/o/asterie-studio/}"
+      MCP_CLIENT_ID: "${MCP_CLIENT_ID:?Client OAuth requis}"
+      MCP_SUBJECT: "${MCP_SUBJECT:?Sujet OAuth requis}"
+      STUDIO_BOOTSTRAP: simulation
+  text-api:
+    <<: *api
+    image: "${STUDIO_IMAGE:?Image Studio requise}"
+    networks: [data,text]
+    secrets: [studio_password, text_token]
+    environment:
+      <<: *env
+      PRINCIPAL_ID: 33333333-3333-4333-8333-333333333333
+      WORKER_KIND: text
+      WORKER_LISTEN_PRIVATE: "1"
+      HTTP_TOKEN_FILE: /run/secrets/text_token
+  image-api:
+    <<: *api
+    image: "${STUDIO_IMAGE:?Image Studio requise}"
+    networks: [data,image]
+    secrets: [studio_password, image_token]
+    environment:
+      <<: *env
+      PRINCIPAL_ID: 44444444-4444-4444-8444-444444444444
+      WORKER_KIND: image
+      WORKER_LISTEN_PRIVATE: "1"
+      HTTP_TOKEN_FILE: /run/secrets/image_token
+  text-worker:
+    <<: *process
+    image: "${STUDIO_IMAGE:?Image Studio requise}"
+    command: ["node","dist/packages/workers/src/main.js"]
+    depends_on:
+      text-api: {condition: service_healthy}
+    networks: [text]
+    secrets: [text_token]
+    environment:
+      WORKER_MODE: simulated
+      WORKER_HOST: text-api
+      WORKER_PORT: "8080"
+      WORKER_TOKEN_FILE: /run/secrets/text_token
+  image-worker:
+    <<: *process
+    image: "${STUDIO_IMAGE:?Image Studio requise}"
+    command: ["node","dist/packages/workers/src/main.js"]
+    depends_on:
+      image-api: {condition: service_healthy}
+    networks: [image]
+    secrets: [image_token]
+    environment:
+      WORKER_MODE: simulated
+      WORKER_HOST: image-api
+      WORKER_PORT: "8080"
+      WORKER_TOKEN_FILE: /run/secrets/image_token
+  ops:
+    <<: *process
+    image: "${STUDIO_OPS_IMAGE:?Image de maintenance requise}"
+    restart: "no"
+    profiles: [maintenance]
+    command: [check]
+    volumes: [media:/media-studio]
+    networks: [data]
+    secrets: [studio_password, backup_key]
+    environment: *env
+
+networks:
+  data: {internal: true}
+  text: {internal: true}
+  image: {internal: true}
+  edge:
+    external: true
+    name: "${STUDIO_EDGE:-studio_edge}"
+volumes:
+  pgdata:
+  media:
+secrets:
+  admin_password: {file: "${STUDIO_SECRETS_DIR:?Répertoire privé requis}/admin_password"}
+  studio_password: {file: "${STUDIO_SECRETS_DIR:?Répertoire privé requis}/studio_password"}
+  text_token: {file: "${STUDIO_SECRETS_DIR:?Répertoire privé requis}/text_token"}
+  image_token: {file: "${STUDIO_SECRETS_DIR:?Répertoire privé requis}/image_token"}
+  backup_key: {file: "${STUDIO_SECRETS_DIR:?Répertoire privé requis}/backup_key"}

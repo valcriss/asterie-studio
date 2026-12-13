@@ -1,0 +1,11 @@
+{
+	"name": "@asterie/renderer",
+	"private": true,
+	"type": "module",
+	"version": "0.1.0",
+	"dependencies": {
+		"@fontsource/nunito": "^5.3.1",
+		"opentype.js": "^1.3.4",
+		"sharp": "^0.35.6"
+	}
+}

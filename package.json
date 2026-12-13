@@ -1,0 +1,38 @@
+{
+	"name": "asterie-studio",
+	"private": true,
+	"type": "module",
+	"workspaces": [
+		"packages/*"
+	],
+	"scripts": {
+		"lint": "biome check packages tests",
+		"typecheck": "tsc --noEmit",
+		"build": "tsc",
+		"test": "vitest run tests/unit.test.ts",
+		"test:integration": "vitest run tests/integration.test.ts",
+		"start": "node dist/packages/server/src/main.js",
+		"mcp": "node dist/packages/server/src/mcp.js",
+		"demo": "node dist/packages/server/src/demo.js",
+		"openapi": "npm run build && node --input-type=module -e \"import {openapi} from './dist/packages/contracts/src/openapi.js';import {writeFileSync} from 'node:fs';writeFileSync('docs/openapi.json',JSON.stringify(openapi,null,2)+'\\n')\"",
+		"review": "node dist/packages/server/src/review.js",
+		"simulate": "node dist/packages/workers/src/main.js",
+		"pretest:integration": "npm run build",
+		"portrait": "npm run build && node dist/packages/renderer/src/demo.js",
+		"approve": "node dist/packages/server/src/approve.js",
+		"schedule": "node dist/packages/server/src/schedule.js confirm",
+		"reconcile": "node dist/packages/server/src/schedule.js reconcile",
+		"test:recovery": "npm run build && node dist/tests/recovery.js",
+		"backup": "node dist/packages/server/src/ops/local.js backup",
+		"restore": "node dist/packages/server/src/ops/local.js restore",
+		"mcp:remote": "node dist/packages/server/src/remote-main.js",
+		"test:stack": "npm run build && node dist/tests/stack.js"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "^2.6.11",
+		"@types/node": "^24.19.5",
+		"@types/opentype.js": "^1.3.10",
+		"typescript": "^5.9.3",
+		"vitest": "^5.1.2"
+	}
+}

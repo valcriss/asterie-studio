@@ -1,0 +1,69 @@
+x-common: &common
+  networks: [private]
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: ["/tmp:size=64m,noexec,nosuid,nodev"]
+  volumes: [media:/media-studio]
+  depends_on:
+    postgres:
+      condition: service_healthy
+  pids_limit: 128
+  environment: &env
+    TZ: ${STUDIO_TIMEZONE:-Europe/Paris}
+    MEDIA_DIR: /media-studio
+    STUDIO_DB_PASSWORD_FILE: /run/secrets/studio_password
+    WORKER_MODE: simulated
+    PUBLISH_ENABLED: "false"
+    POSTIZ_SIMULATION: "0"
+
+services:
+  postgres:
+    image: postgres:17-alpine@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
+    networks: [private]
+    environment:
+      POSTGRES_DB: studio_test
+      POSTGRES_PASSWORD_FILE: /run/secrets/admin_password
+    secrets: [admin_password, studio_password]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init.sh:/docker-entrypoint-initdb.d/10-studio.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "studio_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  server:
+    <<: *common
+    profiles: [simulation]
+    image: asterie-studio:${STUDIO_IMAGE_TAG:-local}
+    build: {context: .., dockerfile: deploy/Dockerfile, target: runtime}
+    secrets: [studio_password, http_token]
+    environment:
+      <<: *env
+      HTTP_TOKEN_FILE: /run/secrets/http_token
+      BRAND_ID: ${BRAND_ID:-11111111-1111-4111-8111-111111111111}
+      PRINCIPAL_ID: ${PRINCIPAL_ID:-22222222-2222-4222-8222-222222222222}
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:8080/health/ready').then(r=>process.exit(r.ok?0:1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+  ops:
+    <<: *common
+    profiles: [maintenance]
+    image: asterie-ops:${STUDIO_IMAGE_TAG:-local}
+    build: {context: .., dockerfile: deploy/Dockerfile, target: operations}
+    secrets: [studio_password, backup_key]
+    command: [check]
+
+networks:
+  private: {internal: true}
+volumes:
+  pgdata:
+  media:
+secrets:
+  admin_password: {file: "${STUDIO_SECRETS_DIR:-./secrets}/admin_password"}
+  studio_password: {file: "${STUDIO_SECRETS_DIR:-./secrets}/studio_password"}
+  http_token: {file: "${STUDIO_SECRETS_DIR:-./secrets}/http_token"}
+  backup_key: {file: "${STUDIO_SECRETS_DIR:-./secrets}/backup_key"}

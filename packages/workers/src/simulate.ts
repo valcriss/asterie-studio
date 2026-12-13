@@ -1,0 +1,82 @@
+import { randomUUID } from "node:crypto";
+import sharp from "sharp";
+import { z } from "zod";
+import { id } from "../../contracts/src/index.js";
+import { kind, lease } from "../../contracts/src/jobs.js";
+
+const assignment = z.object({
+	jobId: id,
+	kind,
+	leaseToken: lease,
+	input: z.object({ position: z.int().min(1).max(3) }),
+});
+export async function runOne(
+	port: number,
+	token: string,
+	host: "127.0.0.1" | "text-api" | "image-api" = "127.0.0.1",
+) {
+	async function post(path: string, proof?: string, body?: FormData | object) {
+		const headers = new Headers({
+			Authorization: `Bearer ${token}`,
+			"Idempotency-Key": randomUUID(),
+		});
+		if (proof) headers.set("X-Lease-Token", proof);
+		if (body && !(body instanceof FormData))
+			headers.set("Content-Type", "application/json");
+		const response = await fetch(`http://${host}:${port}/v1/worker/${path}`, {
+			method: "POST",
+			headers,
+			body: body instanceof FormData ? body : JSON.stringify(body),
+			redirect: "error",
+			signal: AbortSignal.timeout(15000),
+		});
+		if (!response.ok) throw Error("Requête refusée par le serveur Studio");
+		return response;
+	}
+	const claim = await post("claim");
+	if (claim.status === 204) return false;
+	const task = assignment.parse(await claim.json());
+	const prefix = `jobs/${task.jobId}/`;
+	let lost = false;
+	const timer = setInterval(() => {
+		void post(`${prefix}heartbeat`, task.leaseToken).catch(() => {
+			lost = true;
+		});
+	}, 30000);
+	try {
+		const n = task.input.position;
+		const topic = ["le canapé", "les courses", "les cadeaux"][n - 1];
+		let body: FormData | object;
+		if (task.kind === "text") {
+			body = {
+				scenario: `Scène fictive autour de ${topic}`,
+				facebook: `Et si vous prépariez votre budget pour ${topic} ?`,
+				instagram: `Votre astuce pour ${topic} ?`,
+			};
+		} else {
+			const data = await sharp({
+				create: {
+					width: 1080,
+					height: 1350,
+					channels: 3,
+					background: n === 1 ? "#ddfff0" : n === 2 ? "#ffeccc" : "#e0efff",
+				},
+			})
+				.png()
+				.toBuffer();
+			const form = new FormData();
+			body = form;
+			form.set(
+				"file",
+				new Blob([new Uint8Array(data)], { type: "image/png" }),
+				"source.png",
+			);
+		}
+		if (lost) throw Error("Bail perdu");
+		const response = await post(`${prefix}result`, task.leaseToken, body);
+		z.object({ state: z.literal("succeeded") }).parse(await response.json());
+		return true;
+	} finally {
+		clearInterval(timer);
+	}
+}

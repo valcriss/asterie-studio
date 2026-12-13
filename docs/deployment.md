@@ -1,0 +1,69 @@
+# Déploiement cible
+
+Le profil local ci-dessous sert aux exercices sur données fictives. La topologie de production reste à valider. Le dépôt ne déclenche aucun déploiement par lui-même.
+
+## Topologie
+
+Deux stacks distinctes dans Infrastructure sur monserveur. Conserver la définition gérée dans Infrastructure comme référence pour la production. Ne jamais lancer une ancienne copie Compose sur le même projet.
+
+| Service Studio | Réseaux logiques | Stockage |
+| --- | --- | --- |
+| server | accès MCP via Traefik si retenu, backend privé, lien privé Postiz | médias, secrets applicatifs |
+| postgres | base privée accessible au serveur seul | données PostgreSQL |
+| worker-codex | API interne et sortie fournisseur | session Codex privée, travail temporaire |
+| worker-claude | API interne et sortie fournisseur | session Claude privée, travail temporaire |
+
+Le rendu peut rester intégré. Déclarer explicitement chaque réseau partagé dans les stacks concernées, y compris côté Traefik. Aucun port de base ou worker exposé. Vérifier les noms DNS et les collisions d’alias. Choisir les domaines et les contraintes OAuth avant ouverture publique. Distinguer les routes de retour des réseaux sociaux de l’interface d’administration.
+
+## Livraison proposée
+
+1. Créer `deploy/compose.yaml`, un exemple de configuration sans valeurs sensibles et un profil de simulation. Documenter au minimum `STUDIO_IMAGE_TAG`, `STUDIO_TIMEZONE`, `POSTIZ_BASE_URL`, `WORKER_MODE` et `PUBLISH_ENABLED`. Par défaut, simulation et diffusion désactivée. Référencer les secrets par fichiers privés.
+2. En CI, vérifier `docker compose -f deploy/compose.yaml config -q` avec paramètres factices. Construire les images, tester les contrôles de santé et scanner les dépendances. Les tests de pull request ne publient aucune image.
+3. Sur livraison autorisée, publier sur GHCR une version immuable liée au commit, relever ses empreintes et épingler les images. Aucun tag flottant en production.
+4. Sauvegarder la révision active, la base et les médias. Appliquer les migrations une seule fois. Démarrer le serveur, vérifier la disponibilité puis activer les workers un à un.
+5. Contrôler depuis le client le catalogue MCP, une campagne fictive, les restrictions n8n et l’accès à Postiz sans diffusion. Confirmer les réseaux et les versions dans Infrastructure après recréation.
+6. Activer les écritures uniquement après les tests de consentement et une autorisation explicite. Indiquer dans le suivi version, date et résultat sans secret.
+
+## Sauvegarde et retour arrière
+
+Suspendre les écritures pour obtenir un ensemble cohérent base et médias. Chiffrer les sauvegardes, conserver un manifeste d’empreintes et tester une restauration sur un environnement isolé sans sorties sociales. Les sessions personnelles sont à réauthentifier séparément.
+
+En cas d’échec, désactiver les envois, suspendre les workers et rétablir les images précédentes si le schéma le permet. Sinon restaurer ensemble base et médias après évaluation des changements intervenus. Comparer les envois avec le calendrier Postiz avant reprise. Un retour arrière local ne retire aucune publication distante.
+
+## Exercice local P10
+
+Depuis la racine avec Docker Compose, Node et npm, exécuter npm ci puis les trois commandes suivantes.
+
+```sh
+docker compose -f deploy/compose.yaml --profile '*' config -q
+docker compose -f deploy/compose.yaml --profile '*' build server ops
+npm run test:recovery
+```
+
+Le test crée deux projets Compose aléatoires sur des réseaux internes distincts, sans ports publiés. Il génère quatre secrets temporaires, une campagne, une publication, une source et un portrait. Il contrôle la disponibilité HTTP et PostgreSQL, arrête le serveur source, archive la base et ses médias puis restaure sur des volumes différents. Il vérifie la même empreinte logique des tables et les SHA-256 des fichiers, le calendrier vide et le retour sur la source. Il supprime uniquement ses propres projets et volumes jetables. Une clé incorrecte, une archive tronquée ou altérée et une seconde restauration dans la même cible doivent échouer.
+
+### Maintenance manuelle sur une simulation
+
+Le [profil](../deploy/compose.yaml) utilise les variables de [l’exemple](../deploy/example.env) exportées dans le terminal. STUDIO_IMAGE_TAG désigne les images locales, STUDIO_TIMEZONE vaut Europe/Paris. WORKER_MODE est figé à simulated et PUBLISH_ENABLED à false. POSTIZ_BASE_URL est ignoré. Le profil de reprise ne lance ni CLI, ni worker, ni connecteur Postiz. Les services MCP distants et Traefik restent exclus.
+
+Définir STUDIO_SECRETS_DIR hors dépôt, dans un répertoire privé. Y placer quatre fichiers nommés admin_password, studio_password, http_token et backup_key, chacun avec 32 octets aléatoires indépendants encodés en 64 caractères hexadécimaux minuscules sans retour chariot. Autoriser la lecture par les utilisateurs des conteneurs concernés. Sauvegarder la clé séparément des archives. Une restauration utilise la même backup_key et peut utiliser de nouveaux mots de passe dans la cible.
+
+Après compilation TypeScript et construction des images, les commandes suivantes illustrent un exercice local. Utiliser des noms de projets et un fichier d’archive neufs. La commande seed est réservée à une source de démonstration vide.
+
+```sh
+docker compose -f deploy/compose.yaml -p studio_source up -d --wait postgres
+docker compose -f deploy/compose.yaml -p studio_source run --rm --no-deps -T ops seed
+npm run backup -- studio_source ../exercice.asterie
+docker compose -f deploy/compose.yaml -p studio_reprise up -d --wait postgres
+npm run restore -- studio_reprise ../exercice.asterie
+docker compose -f deploy/compose.yaml -p studio_reprise up -d --wait server
+docker compose -f deploy/compose.yaml -p studio_reprise run --rm --no-deps -T ops check
+```
+
+Suspendre toutes les écritures avant une sauvegarde. Les commandes locales exigent que PostgreSQL soit le seul service actif du projet. Les tables du schéma public sont verrouillées en lecture partagée pendant la capture. L’archive ASTERIE1 contient le dump PostgreSQL 17, les seuls fichiers référencés par uploads, la date et les empreintes. Elle est chiffrée et authentifiée avec AES-256-GCM. Taille totale plafonnée à 96 Mio après encodage, traitement en mémoire réservé aux petits jeux de test. Aucune session de CLI n’est sauvegardée.
+
+### Exploitation et retour arrière
+
+Consulter docker compose ps et la sortie de ops check. Ce contrôle ponctuel relit les tables et fichiers, il peut brièvement bloquer des écritures. incidents compte les tâches bloquées ou échouées, expired les baux expirés et reconcile les envois à examiner. En cas d’écart, garder les envois suspendus et examiner chaque ligne avant reprise.
+
+La restauration suppose un schéma public et un volume de médias vides. Elle conserve le schéma public préexistant et ses droits. Vérifier la sortie finale avant de lancer un serveur. En cas d’échec après import SQL, isoler la cible incomplète et recommencer sur une nouvelle cible vide. La base et le volume ne forment pas une transaction atomique. Pour revenir à la source intacte, arrêter le serveur de reprise, redémarrer le serveur source avec son image compatible et comparer le résultat de ops check. Ne pas supprimer les volumes source. Ce scénario ne teste ni rétrogradation du schéma ni annulation à distance.

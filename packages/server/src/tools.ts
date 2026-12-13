@@ -1,0 +1,182 @@
+import { randomUUID } from "node:crypto";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import {
+	assetImport,
+	byBrand,
+	byCampaign,
+	mutation,
+	preview,
+	references,
+} from "../../contracts/src/index.js";
+import { generate, job, manual, resume } from "../../contracts/src/jobs.js";
+import { compose } from "../../contracts/src/portrait.js";
+import {
+	approval,
+	history,
+	prepare,
+	update,
+} from "../../contracts/src/posts.js";
+import { draft, schedule } from "../../contracts/src/schedule.js";
+import { failure } from "./app.js";
+import type { Studio } from "./db.js";
+
+async function call(run: () => Promise<unknown>) {
+	try {
+		return {
+			content: [{ type: "text" as const, text: JSON.stringify(await run()) }],
+		};
+	} catch (error) {
+		const e = failure(error);
+		return {
+			isError: true,
+			content: [
+				{
+					type: "text" as const,
+					text: JSON.stringify({
+						code: e.code,
+						message: e.message,
+						requestId: randomUUID(),
+					}),
+				},
+			],
+		};
+	}
+}
+export function catalog(studio: Studio, remote?: { brandId: string }) {
+	const server = new McpServer({ name: "asterie-studio", version: "0.1.0" });
+	if (remote)
+		server.registerTool(
+			"studio_context",
+			{
+				description:
+					"Consulter la marque autorisée, sa charte et les destinations de simulation.",
+				inputSchema: {},
+			},
+			() => call(() => studio.brand(remote.brandId)),
+		);
+	server.registerTool("brand_get", { inputSchema: byBrand }, (v) =>
+		call(() => studio.brand(v.brandId)),
+	);
+	server.registerTool("campaign_get", { inputSchema: byCampaign }, (v) =>
+		call(() => studio.get(v.campaignId)),
+	);
+	server.registerTool(
+		"campaign_create",
+		{ inputSchema: mutation },
+		({ requestId, ...input }) => call(() => studio.create(input, requestId)),
+	);
+	server.registerTool("references_list", { inputSchema: references }, (v) =>
+		call(() => studio.media.references(v.brandId, v.cursor)),
+	);
+	server.registerTool("asset_import", { inputSchema: assetImport }, (v) =>
+		call(() => studio.media.importAsset(v)),
+	);
+	server.registerTool("visual_preview", { inputSchema: preview }, async (v) => {
+		try {
+			const { data, metadata } = await studio.media.preview(v.assetId);
+			return {
+				content: [
+					{ type: "text" as const, text: JSON.stringify(metadata) },
+					{
+						type: "image" as const,
+						mimeType: "image/png",
+						data: data.toString("base64"),
+					},
+				],
+			};
+		} catch (error) {
+			return call(async () => {
+				throw error;
+			});
+		}
+	});
+	server.registerTool("campaign_generate", { inputSchema: generate }, (v) =>
+		call(() => studio.jobs.generate(v)),
+	);
+	server.registerTool("generation_status", { inputSchema: job }, (v) =>
+		call(() => studio.jobs.status(v.jobId)),
+	);
+	server.registerTool("generation_import", { inputSchema: manual }, (v) =>
+		call(() => studio.jobs.manual(v)),
+	);
+	server.registerTool("engine_resume", { inputSchema: resume }, (v) =>
+		call(() => studio.jobs.resume(v.kind, v.requestId)),
+	);
+	server.registerTool("visual_compose", { inputSchema: compose }, (v) =>
+		call(() => studio.compose(v)),
+	);
+	server.registerTool("campaign_history", { inputSchema: history }, (v) =>
+		call(() => studio.posts.history(v.brandId, v.cursor)),
+	);
+	server.registerTool("campaign_prepare", { inputSchema: prepare }, (v) =>
+		call(() => studio.posts.prepare(v)),
+	);
+	server.registerTool("post_update", { inputSchema: update }, (v) =>
+		call(() => studio.posts.update(v)),
+	);
+	server.registerTool(
+		"post_approve",
+		{
+			description:
+				"Présente le contenu pour confirmation locale. Aucun accord enregistré par MCP.",
+			inputSchema: approval,
+		},
+		async (v) => {
+			try {
+				const post = await studio.posts.review(v);
+				const images = await Promise.all(
+					post.assetIds.map(async (id) => ({
+						type: "image" as const,
+						mimeType: "image/png",
+						data: (await studio.media.preview(id)).data.toString("base64"),
+					})),
+				);
+				return {
+					content: [
+						{
+							type: "text" as const,
+							text: JSON.stringify({
+								...post,
+								status: "confirmation_required",
+								requestId: v.requestId,
+							}),
+						},
+						...images,
+					],
+				};
+			} catch (error) {
+				return call(async () => {
+					throw error;
+				});
+			}
+		},
+	);
+	if (remote) return server;
+	server.registerTool(
+		"campaign_schedule",
+		{
+			description:
+				"Prépare les créneaux pour confirmation interactive locale en simulation uniquement.",
+			inputSchema: schedule,
+		},
+		(v) =>
+			call(async () => ({
+				status: "confirmation_required",
+				...(await studio.deliveries.propose(v, "schedule")),
+			})),
+	);
+	server.registerTool(
+		"campaign_draft",
+		{
+			description:
+				"Prépare les brouillons pour confirmation interactive en simulation uniquement.",
+			inputSchema: draft,
+		},
+		(v) =>
+			call(async () => ({
+				status: "confirmation_required",
+				...(await studio.deliveries.propose(v, "draft")),
+			})),
+	);
+	return server;
+}

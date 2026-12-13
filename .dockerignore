@@ -1,0 +1,14 @@
+**
+!package.json
+!package-lock.json
+!tsconfig.json
+!packages/
+!packages/**/
+!packages/**/package.json
+!packages/**/*.ts
+!tests/
+!tests/*.ts
+!migrations/
+!migrations/*.sql
+**/node_modules
+**/.env*

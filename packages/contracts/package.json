@@ -1,0 +1,9 @@
+{
+	"type": "module",
+	"private": true,
+	"name": "@asterie/contracts",
+	"version": "0.1.0",
+	"dependencies": {
+		"zod": "^4.6.7"
+	}
+}

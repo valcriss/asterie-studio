@@ -1,0 +1,20 @@
+{
+  "version": "portrait-v1",
+  "width": 1080,
+  "height": 1350,
+  "font": "Nunito 900 latin",
+  "fontSha256": "001c1d9c9147801a37b9e22c1768bc050590d0a833de46698fe5fbac76162431",
+  "sharp": "0.35.6",
+  "vips": "8.18.8",
+  "text": {
+    "category": "LES ABONNEMENTS",
+    "title": "Vous les avez oubliés.",
+    "subtitle": "Eux, ils se souviennent de vous.",
+    "signature": "Atelier démo",
+    "monthlyCents": 999
+  },
+  "amount": "9,99 € / mois",
+  "sourceSha256": "112ee41788978736ffb59c8279eed5a3b834edf1ca5f7ab6c586421abb871208",
+  "logoSha256": null,
+  "outputSha256": "42ff7d33483197344fc3c10668d4470518180233865def48b1a944e52624c86a"
+}

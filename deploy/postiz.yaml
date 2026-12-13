@@ -1,0 +1,127 @@
+services:
+  postiz:
+    image: "${POSTIZ_IMAGE:?Image Postiz versionnée requise}"
+    restart: unless-stopped
+    networks: [social_edge, backend, temporal_net]
+    environment:
+      MAIN_URL: https://social.asterie.eu
+      FRONTEND_URL: https://social.asterie.eu
+      NEXT_PUBLIC_BACKEND_URL: https://social.asterie.eu/api
+      BACKEND_INTERNAL_URL: http://localhost:3000
+      DATABASE_URL: "postgresql://postiz:${POSTIZ_DB_PASSWORD:?Secret requis}@postiz-db:5432/postiz"
+      REDIS_URL: redis://postiz-redis:6379
+      JWT_SECRET: "${POSTIZ_JWT_SECRET:?Secret requis}"
+      TEMPORAL_ADDRESS: temporal:7233
+      DISABLE_REGISTRATION: "true"
+      IS_GENERAL: "true"
+      RUN_CRON: "true"
+      STORAGE_PROVIDER: local
+      UPLOAD_DIRECTORY: /uploads
+      NEXT_PUBLIC_UPLOAD_DIRECTORY: /uploads
+      FACEBOOK_APP_ID: "${FACEBOOK_APP_ID:-}"
+      FACEBOOK_APP_SECRET: "${FACEBOOK_APP_SECRET:-}"
+      TZ: Europe/Paris
+    volumes:
+      - config:/config
+      - uploads:/uploads
+    depends_on:
+      postiz-db: {condition: service_healthy}
+      postiz-redis: {condition: service_healthy}
+      temporal: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:5000/',{redirect:'manual'}).then(r=>process.exit(r.status<500?0:1))"]
+      interval: 30s
+      timeout: 8s
+      start_period: 120s
+      retries: 5
+  postiz-db:
+    image: postgres:17-alpine@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
+    restart: unless-stopped
+    networks: [backend]
+    volumes: [database:/var/lib/postgresql/data]
+    environment:
+      POSTGRES_DB: postiz
+      POSTGRES_USER: postiz
+      POSTGRES_PASSWORD: "${POSTIZ_DB_PASSWORD:?Secret requis}"
+    healthcheck:
+      test: ["CMD","pg_isready","-h","127.0.0.1","-U","postiz","-d","postiz"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+  postiz-redis:
+    image: "${POSTIZ_REDIS_IMAGE:?Image Redis 7.2 versionnée requise}"
+    restart: unless-stopped
+    networks: [backend]
+    volumes: [redis:/data]
+    command: ["redis-server","--appendonly","yes"]
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 10s
+      timeout: 4s
+      retries: 10
+  temporal-db:
+    image: "${TEMPORAL_DB_IMAGE:?Image PostgreSQL 16 versionnée requise}"
+    restart: unless-stopped
+    networks: [temporal_net]
+    volumes: [temporal_data:/var/lib/postgresql/data]
+    environment:
+      POSTGRES_DB: temporal
+      POSTGRES_USER: temporal
+      POSTGRES_PASSWORD: "${TEMPORAL_DB_PASSWORD:?Secret requis}"
+    healthcheck:
+      test: ["CMD","pg_isready","-h","127.0.0.1","-U","temporal","-d","temporal"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+  temporal-search:
+    image: "${TEMPORAL_SEARCH_IMAGE:?Image Elasticsearch compatible v7 requise}"
+    restart: unless-stopped
+    networks: [temporal_net]
+    volumes: [search:/usr/share/elasticsearch/data]
+    environment:
+      discovery.type: single-node
+      ES_JAVA_OPTS: "-Xms256m -Xmx256m"
+      xpack.security.enabled: "false"
+    healthcheck:
+      test: ["CMD","curl","-fsS","http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s"]
+      interval: 10s
+      timeout: 8s
+      retries: 20
+  temporal:
+    image: "${TEMPORAL_IMAGE:?Image temporalio/auto-setup versionnée requise}"
+    restart: unless-stopped
+    networks: [temporal_net]
+    environment:
+      DB: postgres12
+      DB_PORT: "5432"
+      POSTGRES_USER: temporal
+      POSTGRES_PWD: "${TEMPORAL_DB_PASSWORD:?Secret requis}"
+      POSTGRES_SEEDS: temporal-db
+      ENABLE_ES: "true"
+      ES_SEEDS: temporal-search
+      ES_VERSION: v7
+      TEMPORAL_NAMESPACE: default
+      DYNAMIC_CONFIG_FILE_PATH: config/dynamicconfig/production.yaml
+    volumes:
+      - ./temporal.yaml:/etc/temporal/config/dynamicconfig/production.yaml:ro
+    depends_on:
+      temporal-db: {condition: service_healthy}
+      temporal-search: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD","temporal","operator","cluster","health","--address","temporal:7233"]
+      interval: 10s
+      timeout: 6s
+      start_period: 30s
+      retries: 15
+
+networks:
+  social_edge: {external: true}
+  backend: {internal: true}
+  temporal_net: {internal: true}
+volumes:
+  database:
+  redis:
+  search:
+  temporal_data:
+  uploads:
+  config:

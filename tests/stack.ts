@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { randomBytes, randomUUID } from "node:crypto";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const secrets = await mkdtemp(join(tmpdir(), "studio-stack-"));
+const project = `studio_test_${randomBytes(8).toString("hex")}`;
+const edge = `${project}_edge`;
+const env = {
+	...process.env,
+	STUDIO_IMAGE: "asterie-studio:local",
+	STUDIO_OPS_IMAGE: "asterie-ops:local",
+	STUDIO_EDGE: edge,
+	STUDIO_SECRETS_DIR: secrets,
+	BRAND_ID: randomUUID(),
+	PRINCIPAL_ID: randomUUID(),
+	MCP_SUBJECT: "fixture",
+	MCP_CLIENT_ID: "test-client",
+};
+function compose(args: string[], input?: Buffer) {
+	return execFileSync(
+		"docker",
+		["compose", "-f", "deploy/infrastructure.yaml", "-p", project, ...args],
+		{
+			env,
+			input,
+			stdio: ["pipe", "pipe", "inherit"],
+			timeout: 120000,
+			windowsHide: true,
+		},
+	);
+}
+try {
+	for (const name of [
+		"admin_password",
+		"studio_password",
+		"backup_key",
+		"image_token",
+		"text_token",
+	])
+		await writeFile(join(secrets, name), randomBytes(32).toString("hex"), {
+			mode: 0o644,
+		});
+	compose(["config", "-q"]);
+	execFileSync(
+		"docker",
+		["compose", "-f", "deploy/postiz.yaml", "config", "-q"],
+		{
+			env: {
+				...env,
+				POSTIZ_IMAGE: "fixture/postiz:test",
+				POSTIZ_REDIS_IMAGE: "redis:7.2",
+				TEMPORAL_DB_IMAGE: "postgres:16",
+				TEMPORAL_IMAGE: "temporalio/auto-setup:1.28.1",
+				TEMPORAL_SEARCH_IMAGE: "elasticsearch:7.17.27",
+				POSTIZ_DB_PASSWORD: randomBytes(32).toString("hex"),
+				TEMPORAL_DB_PASSWORD: randomBytes(32).toString("hex"),
+				POSTIZ_JWT_SECRET: randomBytes(32).toString("hex"),
+			},
+			windowsHide: true,
+		},
+	);
+	execFileSync("docker", ["network", "create", "--internal", edge], {
+		windowsHide: true,
+	});
+	try {
+		compose(["up", "--pull", "never", "--wait", "--wait-timeout", "60", "-d"]);
+		const result = compose(
+			["exec", "-T", "studio-mcp", "node", "--input-type=module"],
+			await readFile("tests/stack-probe.mjs"),
+		);
+		assert.equal(result.toString().trim(), "ok");
+		console.log("Stack Studio isolée vérifiée avec deux workers simulés.");
+	} finally {
+		try {
+			compose(["down", "--volumes"]);
+		} finally {
+			execFileSync("docker", ["network", "rm", edge], { windowsHide: true });
+		}
+	}
+} finally {
+	await rm(secrets, { recursive: true, force: true });
+}

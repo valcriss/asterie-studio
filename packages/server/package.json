@@ -1,0 +1,15 @@
+{
+	"type": "module",
+	"private": true,
+	"name": "@asterie/server",
+	"version": "0.1.0",
+	"dependencies": {
+		"@fastify/multipart": "^10.1.10",
+		"@modelcontextprotocol/sdk": "^1.32.2",
+		"fastify": "^5.12.9",
+		"jose": "^6.3.1",
+		"postgres": "^4.3.0",
+		"sharp": "^0.35.6",
+		"zod": "^4.6.7"
+	}
+}

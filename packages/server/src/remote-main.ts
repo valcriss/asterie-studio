@@ -1,0 +1,28 @@
+import { bootstrap } from "./bootstrap.js";
+import { connect } from "./config.js";
+import { remote, remoteConfig } from "./remote.js";
+
+try {
+	const config = remoteConfig.parse(process.env);
+	if (
+		process.env.PUBLISH_ENABLED !== "false" ||
+		process.env.WORKER_MODE !== "simulated" ||
+		process.env.POSTIZ_SIMULATION === "1"
+	)
+		throw Error();
+	const db = await connect();
+	if (process.env.STUDIO_BOOTSTRAP === "simulation")
+		await bootstrap(db.sql, config.BRAND_ID);
+	const server = remote(db.studio, config);
+	server.addHook("onClose", async () => {
+		await db.sql.end();
+	});
+	await server.listen({ host: "0.0.0.0", port: 8080 });
+	for (const signal of ["SIGINT", "SIGTERM"])
+		process.once(signal, () => server.close());
+} catch {
+	console.error(
+		"Démarrage MCP refusé. Vérifiez la configuration OAuth, le mode simulation et PostgreSQL.",
+	);
+	process.exit(1);
+}

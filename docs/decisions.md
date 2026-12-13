@@ -1,0 +1,50 @@
+# Journal des décisions
+
+Le [cadrage](cadrage.md) définit le produit. Les propositions servent de base technique révisable.
+
+| ID | État au 13 décembre 2026 | Choix et conséquence |
+| --- | --- | --- |
+| D01 | Retenu | Pilotage MCP dans Codex Desktop. Postiz fournit le calendrier. Aucun frontend Studio. |
+| D02 | Retenu | Le Budget, Facebook et Instagram en premier. Isoler les données par marque. |
+| D03 | Retenu | Validation humaine du contenu exact et instruction de programmation. Aucun déclencheur autonome de diffusion. |
+| D04 | Retenu | Abonnements personnels uniquement. Copilot exclu. Aucun repli automatique sur une API IA facturée. |
+| D05 | Proposé | Node.js LTS, TypeScript strict, Fastify, SDK MCP officiel, Zod, Vitest et npm workspaces. Mutualiser types et tests. Verrouiller les versions compatibles en P1. |
+| D06 | Proposé | PostgreSQL pour état et file, fichiers sur volumes. Réexaminer si la concurrence dégrade les performances. |
+| D07 | Proposé | Deux workers isolés. Claude pour le texte, Codex pour l’image. Import manuel si un moteur est indisponible. |
+| D08 | Proposé | Sharp pour le traitement et Playwright pour les compositions typographiques si nécessaire. Commencer par un modèle portrait. |
+| D09 | Proposé | Une seule voie d’écriture vers Postiz par le serveur. n8n prépare. Éviter les écritures concurrentes par MCP Postiz. |
+| D10 | Ouvert | Vérifier les conditions d’usage, quotas, authentification distante MCP, version Postiz et autorisations Meta avant usage réel. |
+
+Ajouter une entrée datée à chaque changement durable avec options, motif, conséquences et preuve. Marquer l’ancienne décision comme remplacée en conservant son historique. Actualiser la [roadmap](roadmap.md).
+
+## D11 — 13 décembre 2026
+
+D05 et D06 retenus pour le prototype avec Biome et postgres.js. Le verrou npm et les tests PostgreSQL 17 matérialisent ces choix. Pour tester avant le choix OAuth, limiter MCP à stdio local et HTTP à la boucle locale avec un jeton par processus. Marque et identité fixes par processus. Le transport HTTPS distant reste ouvert en D10. Aucun droit de diffusion.
+
+## D12 — 13 décembre 2026
+
+Sharp retenu pour décoder et réencoder les PNG sans métadonnées privées. Conserver les originaux sur volume privé pour préserver les sources. La validation des références passe par une commande locale liée à leur empreinte, séparée des droits HTTP de préparation. Preuve dans tests/integration.test.ts. Les autres formats et la purge des dépôts expirés restent à traiter.
+
+## D13 — 13 décembre 2026
+
+Pour P5 simulé, retenir une instance HTTP par rôle avec identité fixe et jeton distinct. Les workers utilisent uniquement la boucle locale HTTP. Modéliser la dépendance texte vers illustration directement dans jobs, puisque le parcours actuel exige un seul préalable. Réexaminer une table de dépendances pour un graphe plus complexe. Preuve dans tests/jobs.ts avec deux processus simulés. D10 reste ouvert.
+
+## D14 — 13 décembre 2026
+
+D08 retenu pour portrait-v1 avec Sharp et tracés OpenType de Nunito 900 fournie par Fontsource. Les tracés évitent la dépendance aux polices système et à un navigateur. L’image tient dans un cadre 1080 × 810 sans recadrage. Les textes trop larges sont refusés. La reproductibilité est vérifiée localement à versions constantes, sans garantie binaire entre plateformes. Voir [la fiche technique](../examples/portrait/portrait.json).
+
+## D15 — 13 décembre 2026
+
+L’utilisateur confirme que la seule destination Facebook de Le Budget est sa Page. Les profils personnels sont exclus. Pour P7, afficher le nom et l’identifiant de la Page dans le récapitulatif de validation. Pour P8, vérifier la correspondance avec l’intégration Postiz avant tout envoi. Voir T18.
+
+## D16 — 13 décembre 2026
+
+Séparer la préparation des publications de la génération. Une tâche tardive reste consultable, sans remplacement automatique. La préparation associe explicitement tâche et rendu à une position libre. Pour D03, tant que le client MCP ne prouve pas une interaction humaine, post_approve affiche le récapitulatif et une commande locale interactive enregistre l’accord. Un agent ou un worker ne doit pas effectuer cette confirmation à la place du titulaire. La diffusion reste désactivée. Voir tests/posts.ts.
+
+## D17 — 13 décembre 2026
+
+Retenir D09 pour la simulation. Une instance HTTP locale contrôlée par Studio et un calendrier fictif persistant permettent de tester les interruptions avec une nouvelle connexion sans accès externe. Les propositions MCP restent séparées de la confirmation interactive locale. Les appels réels restent exclus en attendant le contrôle de D10 et une demande explicite. Preuves dans tests/deliveries.ts et tests/unit.test.ts.
+
+## D18 — 13 décembre 2026
+
+Pour T15, choisir deux projets Compose isolés sans ports publiés. Séparer l’image serveur de celle de maintenance, seule à recevoir la clé de sauvegarde. Conserver la source intacte et restaurer le couple base et médias sur une cible vide. Utiliser pg_dump au format personnalisé, un manifeste SHA-256 et une archive AES-256-GCM plafonnée à 96 Mio. Conserver le schéma public fourni par PostgreSQL, sans élever les droits du rôle Studio. L’exercice valide le retour à la même version sur une autre infrastructure locale. Le déploiement et la rotation des sauvegardes restent à définir dans Infrastructure. Voir tests/recovery.ts.
