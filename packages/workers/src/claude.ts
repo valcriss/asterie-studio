@@ -1,15 +1,10 @@
-import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { z } from "zod";
-import { copy, type incident } from "../../contracts/src/jobs.js";
+import { copy } from "../../contracts/src/jobs.js";
+import { Incident, run } from "./process.js";
 
-export class Incident extends Error {
-	constructor(readonly code: z.infer<typeof incident>["code"]) {
-		super(code);
-	}
-}
 export type Brief = { brief: string; charter: string; position: number };
 export type Writer = (
 	input: Brief,
@@ -23,17 +18,6 @@ const schema = JSON.stringify({
 	required: ["scenario", "facebook", "instagram"],
 	properties: { scenario: field, facebook: field, instagram: field },
 });
-// Aucune autre variable n’est transmise, en particulier aucune clé facturée (D04).
-const inherited = [
-	"PATH",
-	"HOME",
-	"USERPROFILE",
-	"SystemRoot",
-	"LANG",
-	"CLAUDE_CONFIG_DIR",
-];
-const limit = 1024 * 1024;
-
 const prompt = ({ brief, charter, position }: Brief) =>
 	[
 		"Tu rédiges en français le contenu d’une publication pour les réseaux sociaux.",
@@ -43,62 +27,6 @@ const prompt = ({ brief, charter, position }: Brief) =>
 		"N’invente ni prix, ni offre, ni promesse de résultat.",
 		JSON.stringify({ charte: charter, brief }),
 	].join("\n");
-
-function run(
-	command: string[],
-	cwd: string,
-	input: string,
-	signal: AbortSignal,
-) {
-	const [bin = "claude", ...prefix] = command;
-	const env: NodeJS.ProcessEnv = { DISABLE_AUTOUPDATER: "1" };
-	for (const name of inherited)
-		if (process.env[name] !== undefined) env[name] = process.env[name];
-	return new Promise<string>((resolve, reject) => {
-		const child = spawn(
-			bin,
-			[
-				...prefix,
-				"-p",
-				"--tools",
-				"",
-				"--strict-mcp-config",
-				"--setting-sources",
-				"",
-				"--no-session-persistence",
-				"--output-format",
-				"json",
-				"--json-schema",
-				schema,
-			],
-			{ cwd, env, stdio: ["pipe", "pipe", "ignore"], windowsHide: true },
-		);
-		let output = "";
-		let started = false;
-		const stop = () => child.kill("SIGKILL");
-		signal.addEventListener("abort", stop, { once: true });
-		child.once("spawn", () => {
-			started = true;
-			if (signal.aborted) stop();
-		});
-		child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
-			output += chunk;
-			if (output.length > limit) stop();
-		});
-		child.stdin.on("error", () => {});
-		child.stdin.end(input);
-		child.once("error", () => {
-			signal.removeEventListener("abort", stop);
-			reject(new Incident(started ? "UNKNOWN_RESULT" : "NOT_STARTED"));
-		});
-		child.once("close", () => {
-			signal.removeEventListener("abort", stop);
-			if (signal.aborted || output.length > limit)
-				reject(new Incident("UNKNOWN_RESULT"));
-			else resolve(output);
-		});
-	});
-}
 
 function read(output: string) {
 	let reply: Record<string, unknown>;
@@ -135,7 +63,29 @@ export function claudeWriter({
 		const cwd = await mkdtemp(join(tmpdir(), "studio-claude-"));
 		try {
 			const bounded = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
-			return read(await run(command, cwd, prompt(input), bounded));
+			// Aucune autre variable n’est transmise, en particulier aucune clé facturée (D04).
+			const { stdout } = await run({
+				command,
+				args: [
+					"-p",
+					"--tools",
+					"",
+					"--strict-mcp-config",
+					"--setting-sources",
+					"",
+					"--no-session-persistence",
+					"--output-format",
+					"json",
+					"--json-schema",
+					schema,
+				],
+				cwd,
+				input: prompt(input),
+				signal: bounded,
+				keep: ["CLAUDE_CONFIG_DIR"],
+				extra: { DISABLE_AUTOUPDATER: "1" },
+			});
+			return read(stdout);
 		} finally {
 			await rm(cwd, { recursive: true, force: true, maxRetries: 3 });
 		}

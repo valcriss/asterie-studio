@@ -41,3 +41,15 @@ Les PNG sont transmis directement par multipart. Un fichier ambigu identifié pa
 Session absente et quota épuisé suspendent le moteur, une sortie non conforme échoue, un résultat incertain exige un examen et un exécutable absent est repris comme NOT_STARTED. Le message de quota de Claude n’a pas été observé en réel, sa reconnaissance reste à confirmer.
 
 Non déployé. La stack reste en simulation : il faudra une image contenant le CLI, un volume de session privé et une sortie réseau pour le seul worker texte.
+
+## Essai P0 de l’image sous Linux
+
+Le 13 décembre 2026, `codex exec --skip-git-repo-check --sandbox read-only --json -i <référence>` a produit un PNG sous `~/.codex/generated_images/<thread_id>/`, où `thread_id` figure dans le premier événement JSON. L’adaptateur doit accepter uniquement un fichier unique de ce répertoire.
+
+Par défaut, la connexion ChatGPT charge dans le conteneur les extensions du compte, dont la messagerie et le stockage. L’adaptateur doit passer `--disable` pour `apps`, `plugins`, `remote_plugin`, `plugin_sharing`, `browser_use`, `browser_use_external`, `browser_use_full_cdp_access`, `in_app_browser`, `computer_use` et `shell_tool`. `features list` confirme ces désactivations et conserve `image_generation`. Une génération avec l’adaptateur compilé a réussi dans cette configuration.
+
+## Adaptateur Codex pour l’image
+
+`WORKER_MODE=codex` sert le rôle image. Le worker récupère les références de sa tâche, les place dans un répertoire vide, lance `codex exec` avec les désactivations ci-dessus, puis dépose l’unique PNG de cette exécution. Fichier absent, multiple, trop lourd ou non PNG produit un incident typé. La présence d’une clé API ou d’un jeton refuse le démarrage. Délai maximal de 8 minutes.
+
+Le message de session absente a été observé en réel, celui de quota une fois avant l’adaptateur. Non déployé : image contenant le CLI, volume de session privé, sortie réseau pour le seul worker image et purge des PNG natifs restent à faire.

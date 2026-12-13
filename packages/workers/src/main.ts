@@ -2,7 +2,8 @@ import { readFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { claudeWriter } from "./claude.js";
-import { runOne } from "./simulate.js";
+import { codexIllustrator } from "./codex.js";
+import { type Engine, runOne } from "./simulate.js";
 
 const port = z.coerce
 	.number()
@@ -24,20 +25,36 @@ const token = z
 			: process.env.WORKER_TOKEN,
 	);
 const mode = z
-	.enum(["simulated", "claude"])
+	.enum(["simulated", "claude", "codex"])
 	.optional()
 	.parse(process.env.WORKER_MODE);
+// Les moteurs réels utilisent les abonnements : toute clé facturée bloque le démarrage.
+const billed = [
+	"ANTHROPIC_API_KEY",
+	"ANTHROPIC_AUTH_TOKEN",
+	"OPENAI_API_KEY",
+	"CODEX_API_KEY",
+	"CODEX_ACCESS_TOKEN",
+];
 if (
-	mode === "claude" &&
-	(host === "image-api" ||
-		process.env.ANTHROPIC_API_KEY ||
-		process.env.ANTHROPIC_AUTH_TOKEN)
+	(mode === "claude" || mode === "codex") &&
+	billed.some((name) => process.env[name])
 )
-	throw Error("Le moteur Claude rédige du texte sur abonnement, sans clé API");
-const write = mode === "claude" ? claudeWriter() : undefined;
+	throw Error("Les moteurs réels n’acceptent aucune clé API");
+if (
+	(mode === "claude" && host === "image-api") ||
+	(mode === "codex" && host === "text-api")
+)
+	throw Error("Moteur incompatible avec ce rôle");
+const engine: Engine | undefined =
+	mode === "claude"
+		? { text: claudeWriter() }
+		: mode === "codex"
+			? { image: codexIllustrator() }
+			: undefined;
 let count = 0;
 if (host === "127.0.0.1") {
-	while (await runOne(port, token, host, write)) count++;
+	while (await runOne(port, token, host, engine)) count++;
 	console.log("Tâches terminées", count);
 } else {
 	if (!mode) throw Error("Mode worker invalide");
@@ -55,7 +72,7 @@ if (host === "127.0.0.1") {
 			if (
 				z.object({ available: z.boolean() }).parse(await response.json())
 					.available &&
-				(await runOne(port, token, host, write))
+				(await runOne(port, token, host, engine))
 			)
 				continue;
 		} catch {

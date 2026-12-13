@@ -51,4 +51,8 @@ Découper chaque lot en changements testables. À chaque fin de session, ajouter
 
 | 13 décembre 2026 | P5, moteur texte | Adaptateur Claude (`WORKER_MODE=claude`) avec incidents typés. lint, typecheck, test (13), build, test:integration et git diff --check réussis. Code compilé exécuté une fois avec le vrai Claude dans le conteneur d’essai : scénario et deux légendes en 7 s. | Non déployé : image avec CLI, volume de session, réseau sortant. Message de quota réel à confirmer. Essai image Codex à refaire. |
 
+| 13 décembre 2026 | P0, image | Codex 0.177.4 sur abonnement, dans le conteneur d’essai : PNG 1122 × 1402 en 91 s depuis la référence synthétique, couple et trois tickets fidèles, sans texte, fichier attribué par l’identifiant d’exécution. Extensions du compte ChatGPT chargées par défaut (Gmail, Drive, Slack, GitHub et autres). | Adaptateur image à écrire avec ces extensions et le shell désactivés. Génération avec désactivation non testée, reprise de session non testée. |
+
+| 13 décembre 2026 | P5, moteur image | Adaptateur Codex (`WORKER_MODE=codex`), extensions, terminal et navigateur désactivés. lint, typecheck, test (21), test:integration et git diff --check réussis. Code compilé exécuté avec le vrai Codex : PNG de 3 Mo en 69 s. | Non déployé. Préparer les images Docker, les sessions et le réseau sortant des deux workers. |
+
 **Critère de sortie MVP** — depuis une conversation neuve, retrouver la campagne, afficher les visuels, corriger une légende, approuver une sélection et vérifier les créneaux correspondants dans Postiz. Aucune destination non sélectionnée ne doit recevoir de publication.

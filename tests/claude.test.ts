@@ -4,7 +4,8 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { claudeWriter, Incident } from "../packages/workers/src/claude.js";
+import { claudeWriter } from "../packages/workers/src/claude.js";
+import { Incident } from "../packages/workers/src/process.js";
 import { runOne } from "../packages/workers/src/simulate.js";
 
 // Doublure du CLI : aucun compte réel. Le brief choisit la réponse.
@@ -90,7 +91,9 @@ test("le worker signale l’incident au serveur sans envoyer de résultat", asyn
 	try {
 		const { port } = server.address() as AddressInfo;
 		const write = claudeWriter({ command });
-		expect(await runOne(port, "t".repeat(32), "127.0.0.1", write)).toBe(true);
+		expect(
+			await runOne(port, "t".repeat(32), "127.0.0.1", { text: write }),
+		).toBe(true);
 		expect(calls.map(([url]) => url.split("/").at(-1))).toEqual([
 			"claim",
 			"failure",
