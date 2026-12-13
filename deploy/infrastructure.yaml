@@ -35,8 +35,10 @@ services:
     image: postgres:17-alpine@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
     restart: unless-stopped
     mem_limit: 768m
+    stop_grace_period: 10m
     networks: [data]
     environment:
+      PGCTLTIMEOUT: "600"
       POSTGRES_DB: asterie_studio
       POSTGRES_PASSWORD_FILE: /run/secrets/admin_password
     secrets: [admin_password, studio_password]
@@ -45,6 +47,7 @@ services:
       - ./init.sh:/docker-entrypoint-initdb.d/10-studio.sh:ro
     healthcheck:
       test: ["CMD","pg_isready","-h","127.0.0.1","-U","postgres","-d","asterie_studio"]
+      start_period: 10m
       interval: 5s
       timeout: 3s
       retries: 12

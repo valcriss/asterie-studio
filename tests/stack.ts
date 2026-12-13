@@ -43,25 +43,42 @@ try {
 		await writeFile(join(secrets, name), randomBytes(32).toString("hex"), {
 			mode: 0o644,
 		});
-	compose(["config", "-q"]);
-	execFileSync(
-		"docker",
-		["compose", "-f", "deploy/postiz.yaml", "config", "-q"],
-		{
-			env: {
-				...env,
-				POSTIZ_IMAGE: "fixture/postiz:test",
-				POSTIZ_REDIS_IMAGE: "redis:7.2",
-				TEMPORAL_DB_IMAGE: "postgres:16",
-				TEMPORAL_IMAGE: "temporalio/auto-setup:1.28.1",
-				TEMPORAL_SEARCH_IMAGE: "elasticsearch:7.17.27",
-				POSTIZ_DB_PASSWORD: randomBytes(32).toString("hex"),
-				TEMPORAL_DB_PASSWORD: randomBytes(32).toString("hex"),
-				POSTIZ_JWT_SECRET: randomBytes(32).toString("hex"),
+	const studio = compose(["config", "--format", "json"]);
+	const postiz = readPostizConfig();
+	for (const [config, names] of [
+		[studio, ["postgres"]],
+		[postiz, ["postiz-db", "temporal-db"]],
+	] as const) {
+		const { services } = JSON.parse(config.toString());
+		for (const name of names) {
+			assert.match(
+				services[name].healthcheck.start_period,
+				/^(10m(0s)?|600s)$/,
+			);
+			assert.match(services[name].stop_grace_period, /^(10m(0s)?|600s)$/);
+			assert.equal(services[name].environment.PGCTLTIMEOUT, "600");
+		}
+	}
+	function readPostizConfig() {
+		return execFileSync(
+			"docker",
+			["compose", "-f", "deploy/postiz.yaml", "config", "--format", "json"],
+			{
+				env: {
+					...env,
+					POSTIZ_IMAGE: "fixture/postiz:test",
+					POSTIZ_REDIS_IMAGE: "redis:7.2",
+					TEMPORAL_DB_IMAGE: "postgres:16",
+					TEMPORAL_IMAGE: "temporalio/auto-setup:1.28.1",
+					TEMPORAL_SEARCH_IMAGE: "elasticsearch:7.17.27",
+					POSTIZ_DB_PASSWORD: randomBytes(32).toString("hex"),
+					TEMPORAL_DB_PASSWORD: randomBytes(32).toString("hex"),
+					POSTIZ_JWT_SECRET: randomBytes(32).toString("hex"),
+				},
+				windowsHide: true,
 			},
-			windowsHide: true,
-		},
-	);
+		);
+	}
 	execFileSync("docker", ["network", "create", "--internal", edge], {
 		windowsHide: true,
 	});

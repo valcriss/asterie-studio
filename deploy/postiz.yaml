@@ -35,16 +35,19 @@ services:
       start_period: 120s
       retries: 5
   postiz-db:
+    stop_grace_period: 10m
     image: postgres:17-alpine@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
     restart: unless-stopped
     networks: [backend]
     volumes: [database:/var/lib/postgresql/data]
     environment:
+      PGCTLTIMEOUT: "600"
       POSTGRES_DB: postiz
       POSTGRES_USER: postiz
       POSTGRES_PASSWORD: "${POSTIZ_DB_PASSWORD:?Secret requis}"
     healthcheck:
       test: ["CMD","pg_isready","-h","127.0.0.1","-U","postiz","-d","postiz"]
+      start_period: 10m
       interval: 5s
       timeout: 4s
       retries: 15
@@ -60,16 +63,19 @@ services:
       timeout: 4s
       retries: 10
   temporal-db:
+    stop_grace_period: 10m
     image: "${TEMPORAL_DB_IMAGE:?Image PostgreSQL 16 versionnée requise}"
     restart: unless-stopped
     networks: [temporal_net]
     volumes: [temporal_data:/var/lib/postgresql/data]
     environment:
+      PGCTLTIMEOUT: "600"
       POSTGRES_DB: temporal
       POSTGRES_USER: temporal
       POSTGRES_PASSWORD: "${TEMPORAL_DB_PASSWORD:?Secret requis}"
     healthcheck:
       test: ["CMD","pg_isready","-h","127.0.0.1","-U","temporal","-d","temporal"]
+      start_period: 10m
       interval: 5s
       timeout: 4s
       retries: 15
