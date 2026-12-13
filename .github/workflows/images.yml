@@ -33,5 +33,5 @@ jobs:
           for image in asterie-studio asterie-ops; do
             ref="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$image:$GITHUB_SHA"
             docker tag "$image:local" "$ref"
-            docker push "$ref"
+            docker push --platform linux/amd64 "$ref"
           done
