@@ -1,0 +1,38 @@
+name: Export privé GHCR pour import Docker
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: SHA complet de la version publiée
+        required: true
+permissions:
+  packages: read
+jobs:
+  export:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - env:
+          SHA: ${{ inputs.commit }}
+        run: |
+          [[ "$SHA" =~ ^[a-f0-9]{40}$ ]]
+          refs=()
+          for image in asterie-studio asterie-ops; do
+            ref="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$image:$SHA"
+            docker pull "$ref"
+            docker inspect --format '{{.Id}} {{index .RepoDigests 0}}' "$ref"
+            refs+=("$ref")
+          done
+          docker save "${refs[@]}" | gzip -1 > studio.tar.gz
+          sha256sum studio.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio-amd64
+          path: studio.tar.gz
+          compression-level: 0
+          retention-days: 1
