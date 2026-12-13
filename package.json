@@ -9,7 +9,7 @@
 		"lint": "biome check packages tests",
 		"typecheck": "tsc --noEmit",
 		"build": "tsc",
-		"test": "vitest run tests/unit.test.ts",
+		"test": "vitest run tests/unit.test.ts tests/claude.test.ts",
 		"test:integration": "vitest run tests/integration.test.ts",
 		"start": "node dist/packages/server/src/main.js",
 		"mcp": "node dist/packages/server/src/mcp.js",

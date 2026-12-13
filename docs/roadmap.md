@@ -49,4 +49,6 @@ Découper chaque lot en changements testables. À chaque fin de session, ajouter
 
 | 13 décembre 2026 | P0, partiel | Conteneurs d’essai studio-p0-claude et studio-p0-codex sur monserveur, non privilégiés, sessions séparées, sans clé API. Claude Code 2.1.346 : claude -p sans outils ni MCP rend scénario et deux légendes conformes au schéma en 9 s (abonnement Pro). Codex 0.177.4 : connexion ChatGPT valide, génération refusée par quota épuisé, aucun PNG. | Essai image après 22 h 07 UTC. Reprise après expiration de session non testée. Conteneurs et volumes à supprimer ou intégrer après verdict. |
 
+| 13 décembre 2026 | P5, moteur texte | Adaptateur Claude (`WORKER_MODE=claude`) avec incidents typés. lint, typecheck, test (13), build, test:integration et git diff --check réussis. Code compilé exécuté une fois avec le vrai Claude dans le conteneur d’essai : scénario et deux légendes en 7 s. | Non déployé : image avec CLI, volume de session, réseau sortant. Message de quota réel à confirmer. Essai image Codex à refaire. |
+
 **Critère de sortie MVP** — depuis une conversation neuve, retrouver la campagne, afficher les visuels, corriger une légende, approuver une sélection et vérifier les créneaux correspondants dans Postiz. Aucune destination non sélectionnée ne doit recevoir de publication.

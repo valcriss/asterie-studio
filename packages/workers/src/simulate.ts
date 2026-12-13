@@ -3,17 +3,23 @@ import sharp from "sharp";
 import { z } from "zod";
 import { id } from "../../contracts/src/index.js";
 import { kind, lease } from "../../contracts/src/jobs.js";
+import { Incident, type Writer } from "./claude.js";
 
 const assignment = z.object({
 	jobId: id,
 	kind,
 	leaseToken: lease,
-	input: z.object({ position: z.int().min(1).max(3) }),
+	input: z.object({
+		position: z.int().min(1).max(3),
+		brief: z.string().default(""),
+		charter: z.string().default(""),
+	}),
 });
 export async function runOne(
 	port: number,
 	token: string,
 	host: "127.0.0.1" | "text-api" | "image-api" = "127.0.0.1",
+	write?: Writer,
 ) {
 	async function post(path: string, proof?: string, body?: FormData | object) {
 		const headers = new Headers({
@@ -37,17 +43,26 @@ export async function runOne(
 	if (claim.status === 204) return false;
 	const task = assignment.parse(await claim.json());
 	const prefix = `jobs/${task.jobId}/`;
-	let lost = false;
+	const lease = new AbortController();
 	const timer = setInterval(() => {
 		void post(`${prefix}heartbeat`, task.leaseToken).catch(() => {
-			lost = true;
+			lease.abort();
 		});
 	}, 30000);
 	try {
 		const n = task.input.position;
 		const topic = ["le canapé", "les courses", "les cadeaux"][n - 1];
 		let body: FormData | object;
-		if (task.kind === "text") {
+		if (write) {
+			if (task.kind !== "text") throw Error("Ce moteur ne rédige que du texte");
+			try {
+				body = await write(task.input, lease.signal);
+			} catch (error) {
+				if (!(error instanceof Incident) || lease.signal.aborted) throw error;
+				await post(`${prefix}failure`, task.leaseToken, { code: error.code });
+				return true;
+			}
+		} else if (task.kind === "text") {
 			body = {
 				scenario: `Scène fictive autour de ${topic}`,
 				facebook: `Et si vous prépariez votre budget pour ${topic} ?`,
@@ -72,7 +87,7 @@ export async function runOne(
 				"source.png",
 			);
 		}
-		if (lost) throw Error("Bail perdu");
+		if (lease.signal.aborted) throw Error("Bail perdu");
 		const response = await post(`${prefix}result`, task.leaseToken, body);
 		z.object({ state: z.literal("succeeded") }).parse(await response.json());
 		return true;
