@@ -4,7 +4,7 @@ Le [cadrage](cadrage.md) définit le produit. Les propositions servent de base t
 
 | ID | État au 13 décembre 2026 | Choix et conséquence |
 | --- | --- | --- |
-| D01 | Retenu | Pilotage MCP dans Codex Desktop. Postiz fournit le calendrier. Aucun frontend Studio. |
+| D01 | Remplacé par D21 pour le client | Pilotage MCP dans Codex Desktop. Postiz fournit le calendrier. Aucun frontend Studio. |
 | D02 | Retenu | Le Budget, Facebook et Instagram en premier. Isoler les données par marque. |
 | D03 | Retenu | Validation humaine du contenu exact et instruction de programmation. Aucun déclencheur autonome de diffusion. |
 | D04 | Retenu | Abonnements personnels uniquement. Copilot exclu. Aucun repli automatique sur une API IA facturée. |
@@ -56,3 +56,7 @@ Séparer Studio et Postiz dans Infrastructure. Publier les images Linux AMD64 da
 ## D20 — 13 décembre 2026
 
 Publier les deux images sur les tags de version, avec leur nom de version exact et le SHA du commit. Garder la publication manuelle par SHA sur main. Les contrôles sont partagés avec la CI ordinaire. Le dépôt public et les paquets conservent leurs réglages de visibilité indépendants.
+
+## D21 — 13 décembre 2026
+
+L’utilisateur choisit Claude comme client MCP à la place de Codex Desktop. Le reste de D01 est conservé. L’accès distant utilise un fournisseur OAuth2 Authentik dédié : client public avec PKCE, identifiant égal à l’URL du MCP, retour vers claude.ai, consentement explicite, portées studio:prepare et offline_access, application réservée au titulaire. Cela ne change pas D03 ni D07 : aucune approbation ni programmation à distance. Essai depuis Claude à réaliser.
