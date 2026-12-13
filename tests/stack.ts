@@ -43,6 +43,14 @@ try {
 		await writeFile(join(secrets, name), randomBytes(32).toString("hex"), {
 			mode: 0o644,
 		});
+	// Infrastructure ne déduit les identifiants GHCR que des expressions reconnues.
+	const template = await readFile("deploy/infrastructure.yaml", "utf8");
+	for (const [name, count] of [
+		["STUDIO_IMAGE", 5],
+		["STUDIO_OPS_IMAGE", 1],
+	] as const) {
+		assert.equal(template.split(`image: "\${${name}}"`).length - 1, count);
+	}
 	const studio = compose(["config", "--format", "json"]);
 	const postiz = readPostizConfig();
 	for (const [config, names] of [

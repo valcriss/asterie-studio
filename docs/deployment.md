@@ -16,7 +16,9 @@ Relever les deux empreintes du manifeste. Sur un dépôt public, configurer un a
 
 ## État vérifié le 13 décembre 2026
 
-Studio r4 et Postiz r3 ont été déployés depuis la console. Images Studio du commit aa9f7f6f559a4454f2c88ecd3c577172caa60ac6, publication 49140566237, import 49141182348. Postiz v2.26.4 et dépendances par empreinte. Les deux réseaux ont été raccordés à chaud à Traefik. La révision manage r31 enregistre ces rattachements pour le prochain déploiement, sans redémarrage de la passerelle existante. Conserver cette modification lors des révisions ultérieures.
+Studio r5 utilise les deux images publiques du [tag 0.1.0-rc.1](https://github.com/valcriss/asterie-studio/tree/0.1.0-rc.1). Leurs empreintes ont été vérifiées sur monserveur après téléchargement anonyme et comparées à la [publication CI](https://github.com/valcriss/asterie-studio/actions/runs/49151186729). Ops est chargé à la demande via le profil maintenance. Pour les mises à jour, renseigner STUDIO_IMAGE et STUDIO_OPS_IMAGE dans Infrastructure au format `ghcr.io/valcriss/nom:version@sha256:empreinte`. Utiliser le modèle Compose sur main corrigé après ce tag. Les références simples `${STUDIO_IMAGE}` et `${STUDIO_OPS_IMAGE}` permettent à Infrastructure de détecter le registre. La révision précédente r4 utilisait un import local avec pull_policy never.
+
+Postiz reste en r3. Postiz v2.26.4 et dépendances par empreinte. Les deux réseaux ont été raccordés à chaud à Traefik. La révision manage r31 enregistre ces rattachements pour le prochain déploiement, sans redémarrage de la passerelle existante. Conserver cette modification lors des révisions ultérieures.
 
 Sur disques chargés, laisser finir la synchronisation initiale. Les délais PostgreSQL sont de dix minutes. Le contrôle Docker de Postiz accepte la redirection de la racine avant la disponibilité du backend. Contrôler aussi les réponses 200 de /auth et /api/auth/can-register sous protection HTTP. Ne jamais journaliser une URL de redirection contenant des identifiants.
 

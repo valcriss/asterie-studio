@@ -65,7 +65,7 @@ Ouvrez [mobile.png](examples/portrait/mobile.png) pour vérifier la lisibilité 
 - **Développement local** — [Créer une campagne fictive](docs/local.md) avec PostgreSQL 17, puis la retrouver via MCP ou HTTP.
 - **Assistant conversationnel** — [Configurer MCP](docs/mcp.md) en local sur stdio ou à distance sur HTTPS avec OAuth.
 - **Intégration** — [Explorer le contrat HTTP](docs/api.md) et la [spécification OpenAPI](docs/openapi.json).
-- **Exploitation** — [Déployer les deux stacks et tester la restauration](docs/deployment.md). Les images GHCR peuvent nécessiter une authentification distincte.
+- **Exploitation** — [Déployer les deux stacks et tester la restauration](docs/deployment.md). Les deux images GHCR sont publiques.
 
 ## Images Docker
 
@@ -73,8 +73,8 @@ Le [workflow de publication](.github/workflows/images.yml) publie deux images Li
 
 | Image | Usage |
 | --- | --- |
-| `ghcr.io/valcriss/asterie-studio` | Serveur MCP, API et workers |
-| `ghcr.io/valcriss/asterie-ops` | Vérification, sauvegarde et restauration |
+| [`ghcr.io/valcriss/asterie-studio`](https://github.com/valcriss/asterie-studio/pkgs/container/asterie-studio) | Serveur MCP, API et workers |
+| [`ghcr.io/valcriss/asterie-ops`](https://github.com/valcriss/asterie-studio/pkgs/container/asterie-ops) | Vérification, sauvegarde et restauration |
 
 Chaque image reçoit le tag Git exact et le SHA complet du commit. Consultez le [guide de livraison](docs/deployment.md#publication-dune-version) pour les formats acceptés.
 

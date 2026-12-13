@@ -53,7 +53,7 @@ services:
       retries: 12
   studio-mcp:
     <<: *api
-    image: "${STUDIO_IMAGE:?Image Studio requise}"
+    image: "${STUDIO_IMAGE}"
     command: ["node","dist/packages/server/src/remote-main.js"]
     networks: [data,edge]
     secrets: [studio_password]
@@ -67,7 +67,7 @@ services:
       STUDIO_BOOTSTRAP: simulation
   text-api:
     <<: *api
-    image: "${STUDIO_IMAGE:?Image Studio requise}"
+    image: "${STUDIO_IMAGE}"
     networks: [data,text]
     secrets: [studio_password, text_token]
     environment:
@@ -78,7 +78,7 @@ services:
       HTTP_TOKEN_FILE: /run/secrets/text_token
   image-api:
     <<: *api
-    image: "${STUDIO_IMAGE:?Image Studio requise}"
+    image: "${STUDIO_IMAGE}"
     networks: [data,image]
     secrets: [studio_password, image_token]
     environment:
@@ -89,7 +89,7 @@ services:
       HTTP_TOKEN_FILE: /run/secrets/image_token
   text-worker:
     <<: *process
-    image: "${STUDIO_IMAGE:?Image Studio requise}"
+    image: "${STUDIO_IMAGE}"
     command: ["node","dist/packages/workers/src/main.js"]
     depends_on:
       text-api: {condition: service_healthy}
@@ -102,7 +102,7 @@ services:
       WORKER_TOKEN_FILE: /run/secrets/text_token
   image-worker:
     <<: *process
-    image: "${STUDIO_IMAGE:?Image Studio requise}"
+    image: "${STUDIO_IMAGE}"
     command: ["node","dist/packages/workers/src/main.js"]
     depends_on:
       image-api: {condition: service_healthy}
@@ -115,7 +115,7 @@ services:
       WORKER_TOKEN_FILE: /run/secrets/image_token
   ops:
     <<: *process
-    image: "${STUDIO_OPS_IMAGE:?Image de maintenance requise}"
+    image: "${STUDIO_OPS_IMAGE}"
     restart: "no"
     profiles: [maintenance]
     command: [check]

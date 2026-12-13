@@ -41,4 +41,6 @@ Découper chaque lot en changements testables. À chaque fin de session, ajouter
 
 | 13 décembre 2026 | Livraison GHCR | Tests Bash des références Docker et actionlint réussis. CI partagée pour branches, PR et tags de version. | Vérifier les deux paquets au premier tag réel. |
 
+| 13 décembre 2026 | 0.1.0-rc.1 | CI 49151186729 réussie. Deux paquets publics liés au dépôt, téléchargement anonyme et empreintes vérifiés. Studio r5 déployé, cinq conteneurs applicatifs sur la nouvelle image, découverte MCP 200 et accès anonyme refusé. Test de stack local réussi. | Ops disponible à la demande. Postiz r3 inchangé, simulation maintenue. |
+
 **Critère de sortie MVP** — depuis une conversation neuve, retrouver la campagne, afficher les visuels, corriger une légende, approuver une sélection et vérifier les créneaux correspondants dans Postiz. Aucune destination non sélectionnée ne doit recevoir de publication.
