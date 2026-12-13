@@ -1,37 +1,43 @@
-name: Images Studio sur demande
+name: Publication GitHub Packages
 on:
+  push:
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+'
+      - '[0-9]+.[0-9]+.[0-9]+-*'
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-*'
   workflow_dispatch:
 permissions:
   contents: read
   packages: write
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main'
+    if: github.repository == 'valcriss/asterie-studio' && ((github.event_name == 'push' && github.ref_type == 'tag') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: studio_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - name: Vérifier la référence
+        run: bash .github/scripts/images.sh --check
+      - uses: ./.github/actions/check
         with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run lint && npm run typecheck && npm test
-      - run: npm audit --omit=dev --audit-level=high
-      - run: docker compose -f deploy/compose.yaml --profile '*' build server ops
-      - run: docker compose -f deploy/compose.yaml pull postgres
-      - run: npm run test:stack
-      - run: npm run test:recovery
+          postgres-port: ${{ job.services.postgres.ports['5432'] }}
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Publier les deux images vérifiées
-        run: |
-          for image in asterie-studio asterie-ops; do
-            ref="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$image:$GITHUB_SHA"
-            docker tag "$image:local" "$ref"
-            docker push --platform linux/amd64 "$ref"
-          done
+      - name: Publier les images testées sur GHCR
+        run: bash .github/scripts/images.sh

@@ -1,0 +1,43 @@
+name: Vérifier Studio
+description: Tester les services et construire les deux images de livraison
+inputs:
+  postgres-port:
+    description: Port local de PostgreSQL de test
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: bash .github/scripts/test-images.sh
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+        cache: npm
+    - shell: bash
+      run: npm ci
+    - shell: bash
+      run: npm run lint
+    - shell: bash
+      run: npm run typecheck
+    - shell: bash
+      run: npm test
+    - shell: bash
+      run: npm run build
+    - shell: bash
+      run: npm run test:integration
+      env:
+        TEST_DATABASE_URL: postgres://postgres@127.0.0.1:${{ inputs.postgres-port }}/studio_test
+    - shell: bash
+      run: npm audit --omit=dev --audit-level=high
+    - shell: bash
+      run: docker compose -f deploy/compose.yaml --profile '*' config -q
+    - shell: bash
+      run: docker compose -f deploy/compose.yaml --profile '*' build server ops
+    - shell: bash
+      run: docker compose -f deploy/compose.yaml pull postgres
+    - shell: bash
+      run: npm run test:stack
+    - shell: bash
+      run: npm run test:recovery
+    - shell: bash
+      run: git diff --check

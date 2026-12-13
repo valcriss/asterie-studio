@@ -39,4 +39,6 @@ Découper chaque lot en changements testables. À chaque fin de session, ajouter
 
 | 13 décembre 2026 | Dépôt public | README illustré, guide local et démo portrait reproduite. Export par artefact réservé aux dépôts privés. | Lecture anonyme des images GHCR refusée lors du contrôle. |
 
+| 13 décembre 2026 | Livraison GHCR | Tests Bash des références Docker et actionlint réussis. CI partagée pour branches, PR et tags de version. | Vérifier les deux paquets au premier tag réel. |
+
 **Critère de sortie MVP** — depuis une conversation neuve, retrouver la campagne, afficher les visuels, corriger une légende, approuver une sélection et vérifier les créneaux correspondants dans Postiz. Aucune destination non sélectionnée ne doit recevoir de publication.

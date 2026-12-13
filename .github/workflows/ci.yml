@@ -1,5 +1,8 @@
 name: Vérifications
-on: [push, pull_request]
+on:
+  push:
+    branches: ['**']
+  pull_request:
 permissions:
   contents: read
 jobs:
@@ -18,22 +21,8 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
-      - run: npm run test:integration
-        env:
-          TEST_DATABASE_URL: postgres://postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/studio_test
-      - run: npm audit --omit=dev --audit-level=high
-      - run: docker compose -f deploy/compose.yaml --profile '*' config -q
-      - run: docker compose -f deploy/compose.yaml --profile '*' build server ops
-      - run: docker compose -f deploy/compose.yaml pull postgres
-      - run: npm run test:stack
-      - run: npm run test:recovery
-      - run: git diff --check
+          persist-credentials: false
+      - uses: ./.github/actions/check
+        with:
+          postgres-port: ${{ job.services.postgres.ports['5432'] }}

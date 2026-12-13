@@ -67,6 +67,17 @@ Ouvrez [mobile.png](examples/portrait/mobile.png) pour vérifier la lisibilité 
 - **Intégration** — [Explorer le contrat HTTP](docs/api.md) et la [spécification OpenAPI](docs/openapi.json).
 - **Exploitation** — [Déployer les deux stacks et tester la restauration](docs/deployment.md). Les images GHCR peuvent nécessiter une authentification distincte.
 
+## Images Docker
+
+Le [workflow de publication](.github/workflows/images.yml) publie deux images Linux AMD64 dans [GitHub Packages](https://github.com/valcriss/asterie-studio/packages) après les tests.
+
+| Image | Usage |
+| --- | --- |
+| `ghcr.io/valcriss/asterie-studio` | Serveur MCP, API et workers |
+| `ghcr.io/valcriss/asterie-ops` | Vérification, sauvegarde et restauration |
+
+Chaque image reçoit le tag Git exact et le SHA complet du commit. Consultez le [guide de livraison](docs/deployment.md#publication-dune-version) pour les formats acceptés.
+
 ## Vérifier une modification
 
 ```sh

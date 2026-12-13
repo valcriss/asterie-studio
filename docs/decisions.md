@@ -52,3 +52,7 @@ Pour T15, choisir deux projets Compose isolés sans ports publiés. Séparer l�
 ## D19 — 13 décembre 2026
 
 Séparer Studio et Postiz dans Infrastructure. Publier les images Linux AMD64 dans GHCR après validation des tests de stack et de reprise. Autoriser l’import vérifié depuis une archive privée GitHub Actions de courte durée quand le serveur ne peut pas lire les paquets. Garder les réseaux Traefik distincts. Limiter le MCP distant à une identité OAuth et une marque en simulation, sans planification. Fermer l’accès en l’absence de correspondance et protéger la première inscription Postiz.
+
+## D20 — 13 décembre 2026
+
+Publier les deux images sur les tags de version, avec leur nom de version exact et le SHA du commit. Garder la publication manuelle par SHA sur main. Les contrôles sont partagés avec la CI ordinaire. Le dépôt public et les paquets conservent leurs réglages de visibilité indépendants.
