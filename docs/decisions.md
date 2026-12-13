@@ -60,3 +60,7 @@ Publier les deux images sur les tags de version, avec leur nom de version exact 
 ## D21 — 13 décembre 2026
 
 L’utilisateur choisit Claude comme client MCP à la place de Codex Desktop. Le reste de D01 est conservé. L’accès distant utilise un fournisseur OAuth2 Authentik dédié : client public avec PKCE, identifiant égal à l’URL du MCP, retour vers claude.ai, consentement explicite, portées studio:prepare et offline_access, application réservée au titulaire. Cela ne change pas D03 ni D07 : aucune approbation ni programmation à distance. Essai depuis Claude à réaliser.
+
+## D22 — 13 décembre 2026
+
+L’utilisateur maintient les moteurs Claude et Codex sur ses abonnements personnels après avoir été informé des réserves : les conditions grand public d’Anthropic restreignent l’accès automatisé hors clé API et, dans la version lue, l’usage commercial ; OpenAI recommande une clé API pour l’automatisation et ses conditions européennes restreignent l’extraction programmée. Options écartées : rédaction en conversation avec dépôt manuel des illustrations, ou clés API contraires à D04. Le risque porté sur les comptes est accepté, sans constituer un avis juridique. Lancements uniquement à la demande du titulaire, sans contournement de quota ni de restriction, avec import manuel en secours. D10 reste ouvert. Pages consultées : https://www.anthropic.com/legal/consumer-terms, https://openai.com/policies/terms-of-use/.
