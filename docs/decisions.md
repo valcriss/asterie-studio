@@ -48,3 +48,7 @@ Retenir D09 pour la simulation. Une instance HTTP locale contrôlée par Studio 
 ## D18 — 13 décembre 2026
 
 Pour T15, choisir deux projets Compose isolés sans ports publiés. Séparer l’image serveur de celle de maintenance, seule à recevoir la clé de sauvegarde. Conserver la source intacte et restaurer le couple base et médias sur une cible vide. Utiliser pg_dump au format personnalisé, un manifeste SHA-256 et une archive AES-256-GCM plafonnée à 96 Mio. Conserver le schéma public fourni par PostgreSQL, sans élever les droits du rôle Studio. L’exercice valide le retour à la même version sur une autre infrastructure locale. Le déploiement et la rotation des sauvegardes restent à définir dans Infrastructure. Voir tests/recovery.ts.
+
+## D19 — 13 décembre 2026
+
+Séparer Studio et Postiz dans Infrastructure. Publier les images Linux AMD64 dans GHCR après validation des tests de stack et de reprise. Autoriser l’import vérifié depuis une archive privée GitHub Actions de courte durée quand le serveur ne peut pas lire les paquets. Garder les réseaux Traefik distincts. Limiter le MCP distant à une identité OAuth et une marque en simulation, sans planification. Fermer l’accès en l’absence de correspondance et protéger la première inscription Postiz.

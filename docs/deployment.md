@@ -2,7 +2,21 @@
 
 Le profil local ci-dessous sert aux exercices sur données fictives. La topologie de production reste à valider. Le dépôt ne déclenche aucun déploiement par lui-même.
 
-## Topologie
+## Installation de simulation sur monserveur
+
+Importer [Studio](../deploy/infrastructure.yaml) avec init.sh et [Postiz](../deploy/postiz.yaml) avec temporal.yaml dans Infrastructure. Traefik joint studio_edge et social_edge. Sa configuration dynamique dirige uniquement /mcp et les deux routes de découverte vers studio-mcp sur le port 8080. Les contrôles de santé restent privés. Le domaine social.asterie.eu rejoint postiz sur le port 5000. Garder la protection postiz-init jusqu’à création du compte propriétaire et vérification de la fermeture des inscriptions. Le mot de passe temporaire du compte HTTP studio est dans ~/store/config/postiz/first-access sur le serveur. Retirer cette protection avant les callbacks Meta et vérifier la destination Page Facebook.
+
+Créer les cinq fichiers admin_password, studio_password, backup_key, image_token et text_token avec des valeurs indépendantes de 32 octets en hexadécimal dans STUDIO_SECRETS_DIR, répertoire privé hors dépôt. Conserver la clé de sauvegarde hors hôte de façon sécurisée. Les variables sensibles Postiz sont gérées par Infrastructure. Les API privées texte et image accèdent à la base. Les workers simulés accèdent uniquement à leur API. Aucun lien de publication entre les deux stacks.
+
+Lancer images.yml sur main et relever les deux empreintes du manifeste. En cas de refus du registre privé par l’hôte, lancer export.yml avec le SHA complet, comparer les deux empreintes aux journaux de publication, vérifier le SHA-256 de studio.tar.gz avant docker load et contrôler les identifiants des images importées. Utiliser alors les tags du SHA complet et ajouter `pull_policy: never` aux services Studio et ops dans la révision Infrastructure. L’archive GitHub expire après un jour. Réimporter avant toute recréation sur un hôte vierge. Avec accès direct au registre, préférer les références par empreinte du modèle.
+
+### État vérifié le 13 décembre 2026
+
+Studio r4 et Postiz r3 ont été déployés depuis la console. Images Studio du commit aa9f7f6f559a4454f2c88ecd3c577172caa60ac6, publication 49140566237, import 49141182348. Postiz v2.26.4 et dépendances par empreinte. Les deux réseaux ont été raccordés à chaud à Traefik. La révision manage r31 enregistre ces rattachements pour le prochain déploiement, sans redémarrage de la passerelle existante. Conserver cette modification lors des révisions ultérieures.
+
+Sur disques chargés, laisser finir la synchronisation initiale. Les délais PostgreSQL sont de dix minutes. Le contrôle Docker de Postiz accepte la redirection de la racine avant la disponibilité du backend. Contrôler aussi les réponses 200 de /auth et /api/auth/can-register sous protection HTTP. Ne jamais journaliser une URL de redirection contenant des identifiants.
+
+## Topologie cible avec fournisseurs réels
 
 Deux stacks distinctes dans Infrastructure sur monserveur. Conserver la définition gérée dans Infrastructure comme référence pour la production. Ne jamais lancer une ancienne copie Compose sur le même projet.
 

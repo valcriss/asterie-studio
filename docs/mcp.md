@@ -1,6 +1,8 @@
 # Contrat MCP cible
 
-Transport distant proposé via HTTPS sur `/mcp`. L’identité et les droits proviennent de la session authentifiée. Les outils ne prennent ni commande système, ni chemin local, ni secret. Les noms sont ceux de Studio.
+Transport distant Streamable HTTP sans session via POST sur `https://studio.asterie.eu/mcp`. Démarrage avec `npm run mcp:remote`. Découverte sur `/.well-known/oauth-protected-resource/mcp`. Le serveur attend un JWT RS256 dont l’émetteur est `MCP_ISSUER` (avec barre finale, clés sous `jwks/`), l’audience est l’URL complète du MCP et la portée inclut `studio:prepare`. Le client (`azp` ou `client_id`) et le sujet doivent correspondre à `MCP_CLIENT_ID` et `MCP_SUBJECT`. La configuration associe ce sujet à `PRINCIPAL_ID` et `BRAND_ID`. Tant que le fournisseur Authentik et le sujet ne sont pas configurés, l’accès reste fermé. `studio_context` fournit la marque. `post_approve` prépare une prévisualisation et la planification reste exclue du transport distant.
+
+L’identité et les droits proviennent de la session authentifiée. Les outils ne prennent ni commande système, ni chemin local, ni secret. Les noms sont ceux de Studio.
 
 ## Conventions
 
