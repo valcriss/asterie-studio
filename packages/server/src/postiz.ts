@@ -28,6 +28,14 @@ const states: Record<string, RemotePost["state"]> = {
 	PUBLISHED: "published",
 };
 const day = 86_400_000;
+// Type de destination attendu et réglages exigés par Postiz pour chaque réseau.
+export const networks = {
+	facebook: { type: "page", settings: { __type: "facebook" } },
+	instagram: {
+		type: "instagram_account",
+		settings: { __type: "instagram", post_type: "post" },
+	},
+} as const;
 
 // Une ligne par paragraphe, forme que Postiz reconvertit en texte à la diffusion.
 export function toHtml(caption: string) {
@@ -56,7 +64,7 @@ const comparable = (text: string) =>
 	text.replaceAll("\r\n", "\n").replaceAll(" ", " ").trim();
 
 /**
- * Connecteur de l'API publique Postiz, limité aux brouillons d'une Page Facebook.
+ * Connecteur de l'API publique Postiz, limité aux brouillons Facebook et Instagram.
  * La liste distante ne rend pas les médias : ils ne sont pas revérifiés après envoi.
  */
 export function postiz(url: string, key: string, clock = Date.now) {
@@ -119,8 +127,7 @@ export function postiz(url: string, key: string, clock = Date.now) {
 		find,
 		async matches(data: Payload) {
 			const { destination } = data;
-			if (destination.network !== "facebook" || destination.type !== "page")
-				return false;
+			if (destination.type !== networks[destination.network].type) return false;
 			const found = (await channels()).filter(
 				(c) => c.id === data.integrationId,
 			);
@@ -128,7 +135,7 @@ export function postiz(url: string, key: string, clock = Date.now) {
 			return (
 				found.length === 1 &&
 				!!account &&
-				account.identifier === "facebook" &&
+				account.identifier === destination.network &&
 				!account.disabled &&
 				account.name === destination.name
 			);
@@ -161,7 +168,7 @@ export function postiz(url: string, key: string, clock = Date.now) {
 					{
 						integration: { id: data.integrationId },
 						value: [{ content: toHtml(data.caption), image }],
-						settings: { __type: "facebook" },
+						settings: networks[data.destination.network].settings,
 					},
 				],
 			});

@@ -50,6 +50,24 @@ test("connecteur Postiz : brouillon seul, refus et réponse perdue", async () =>
 		await expect(api.submit("id", data)).rejects.toThrow("504");
 		// La publication créée malgré la réponse perdue se retrouve par son contenu.
 		expect((await api.find("id", data, null)).length).toBe(2);
+		fake.state.mode = "ok";
+		const insta: Payload = {
+			...data,
+			integrationId: "ig-1",
+			destination: {
+				...data.destination,
+				network: "instagram",
+				type: "instagram_account",
+				name: "lebudget",
+			},
+		};
+		expect(await api.matches(insta)).toBe(true);
+		expect(await api.matches({ ...insta, integrationId: "fb-1" })).toBe(false);
+		await api.submit("id", insta);
+		expect(fake.state.created.at(-1)).toMatchObject({
+			type: "draft",
+			posts: [{ settings: { __type: "instagram", post_type: "post" } }],
+		});
 		await expect(postiz(fake.url, "mauvaise").channels()).rejects.toThrow(
 			"401",
 		);

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { id } from "../../contracts/src/index.js";
 import { connect } from "./config.js";
 import { Failure } from "./db.js";
-import { bindPage, createDrafts, draftable, page } from "./drafts.js";
+import { account, bindAccount, createDrafts, draftable } from "./drafts.js";
 import { postiz } from "./postiz.js";
 
 async function confirm(question: string, word: string) {
@@ -32,7 +32,8 @@ async function main() {
 		console.log(JSON.stringify(await api.channels(), null, 2));
 		return;
 	}
-	if (!["page", "draft", "check"].includes(action ?? "")) throw Error();
+	if (!["page", "instagram", "draft", "check"].includes(action ?? ""))
+		throw Error();
 	if (action !== "check" && (!process.stdin.isTTY || !process.stdout.isTTY))
 		throw Error("Terminal interactif requis");
 	const { sql, studio } = await connect();
@@ -41,17 +42,22 @@ async function main() {
 			console.log(
 				JSON.stringify(await studio.deliveries.reconcile(id.parse(first), api)),
 			);
-		} else if (action === "page") {
-			const input = page.parse({ integrationId: first, pageId: second });
+		} else if (action === "page" || action === "instagram") {
+			const network = action === "page" ? "facebook" : "instagram";
+			const input = account.parse({
+				network,
+				integrationId: first,
+				accountId: second,
+			});
 			const channel = (await api.channels()).find(
 				(c) => c.id === input.integrationId,
 			);
 			console.log(
-				`Page « ${channel?.name ?? "introuvable"} », identifiant ${input.pageId}, intégration ${input.integrationId}.`,
+				`Compte ${network} « ${channel?.name ?? "introuvable"} », identifiant ${input.accountId}, intégration ${input.integrationId}.`,
 			);
 			if (
 				!(await confirm(
-					"Saisissez RELIER pour en faire la destination Facebook de la marque. ",
+					`Saisissez RELIER pour en faire la destination ${network} de la marque. `,
 					"RELIER",
 				))
 			) {
@@ -60,7 +66,7 @@ async function main() {
 			}
 			console.log(
 				JSON.stringify(
-					await bindPage(sql, env.BRAND_ID, env.PRINCIPAL_ID, api, input),
+					await bindAccount(sql, env.BRAND_ID, env.PRINCIPAL_ID, api, input),
 				),
 			);
 		} else {
@@ -80,7 +86,7 @@ async function main() {
 			}
 			for (const post of ready)
 				console.log(
-					`\n--- Page ${post.destination.name} (${post.destination.accountId}), version ${post.version}, ${post.assetIds.length} visuel(s)\n${post.caption}`,
+					`\n--- ${post.destination.network} : ${post.destination.name} (${post.destination.accountId}), version ${post.version}, ${post.assetIds.length} visuel(s)\n${post.caption}`,
 				);
 			if (
 				!(await confirm(

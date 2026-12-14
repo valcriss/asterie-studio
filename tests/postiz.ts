@@ -4,7 +4,7 @@ import type { Sql } from "postgres";
 import { expect } from "vitest";
 import type { Studio } from "../packages/server/src/db.js";
 import {
-	bindPage,
+	bindAccount,
 	createDrafts,
 	draftable,
 } from "../packages/server/src/drafts.js";
@@ -26,6 +26,12 @@ export async function fakePostiz() {
 				id: "fb-1",
 				name: "Le Budget",
 				identifier: "facebook",
+				disabled: false,
+			},
+			{
+				id: "ig-1",
+				name: "lebudget",
+				identifier: "instagram",
 				disabled: false,
 			},
 		],
@@ -89,71 +95,77 @@ export async function checkPostiz(
 	const fake = await fakePostiz();
 	const api = postiz(fake.url, "cle-de-test");
 	const actor = randomUUID();
+	const destinations = () =>
+		sql`select network,postiz_integration_id,account_id,display_name from destinations where brand_id=${brand} order by network`;
+	const before = await destinations();
 	try {
 		await expect(
-			bindPage(sql, brand, actor, api, {
+			bindAccount(sql, brand, actor, api, {
+				network: "facebook",
 				integrationId: "inconnue",
-				pageId: "123",
+				accountId: "123",
+			}),
+		).rejects.toMatchObject({ code: "DESTINATION_UNVERIFIED" });
+		// Un compte Instagram ne peut pas devenir la destination Facebook.
+		await expect(
+			bindAccount(sql, brand, actor, api, {
+				network: "facebook",
+				integrationId: "ig-1",
+				accountId: "123",
 			}),
 		).rejects.toMatchObject({ code: "DESTINATION_UNVERIFIED" });
 		// Avant liaison, rien n'est envoyable.
 		expect(
 			(await draftable(sql, brand, studio, api, campaignId)).ready,
 		).toEqual([]);
-		const [before] =
-			await sql`select postiz_integration_id,account_id,display_name from destinations where brand_id=${brand} and network='facebook'`;
-		if (!before) throw Error("Destination absente");
-		// La Page liée reprend l'identité déjà figée dans les publications de test.
-		fake.state.channels = [
-			{
-				id: "fb-1",
-				name: before.display_name,
-				identifier: "facebook",
-				disabled: false,
-			},
-		];
-		await bindPage(sql, brand, actor, api, {
-			integrationId: "fb-1",
-			pageId: before.account_id.replace(/\D/g, "") || "123",
-		});
-		await sql`update destinations set account_id=${before.account_id} where brand_id=${brand} and network='facebook'`;
-
-		const { ready, skipped } = await draftable(
-			sql,
-			brand,
-			studio,
-			api,
-			campaignId,
-		);
-		expect(ready.length).toBeGreaterThanOrEqual(1);
-		expect(skipped.some((s) => s.network === "instagram")).toBe(true);
-		expect(fake.state.created).toHaveLength(0);
-		const [first] = ready;
-		if (!first) throw Error("Publication absente");
-		const [result] = await createDrafts(studio, api, campaignId, [first]);
-		expect(result).toMatchObject({ status: "draft", errorCode: null });
-		expect(fake.state.uploads).toBe(first.assetIds.length);
-		expect(fake.state.created).toEqual([
-			expect.objectContaining({ type: "draft", shortLink: false }),
+		// Les comptes liés reprennent les identités déjà figées dans les publications.
+		fake.state.channels = before.map((d) => ({
+			id: d.network === "facebook" ? "fb-1" : "ig-1",
+			name: d.display_name,
+			identifier: d.network,
+			disabled: false,
+		}));
+		for (const d of before) {
+			await bindAccount(sql, brand, actor, api, {
+				network: d.network,
+				integrationId: d.network === "facebook" ? "fb-1" : "ig-1",
+				accountId: "123",
+			});
+			await sql`update destinations set account_id=${d.account_id} where brand_id=${brand} and network=${d.network}`;
+		}
+		const { ready } = await draftable(sql, brand, studio, api, campaignId);
+		expect(ready.map((p) => p.destination.network).sort()).toEqual([
+			"facebook",
+			"instagram",
 		]);
-		const listed = (await studio.get(campaignId)).deliveries.find(
-			(d) => d.postId === first.postId && d.status === "draft",
+		expect(fake.state.created).toHaveLength(0);
+		const results = await createDrafts(studio, api, campaignId, ready);
+		expect(results).toMatchObject([
+			{ status: "draft", errorCode: null },
+			{ status: "draft", errorCode: null },
+		]);
+		expect(fake.state.created).toHaveLength(2);
+		const deliveries = (await studio.get(campaignId)).deliveries.filter(
+			(d) => !d.simulation,
 		);
-		expect(listed).toMatchObject({ simulation: false, remoteId: "post-1" });
+		expect(deliveries).toHaveLength(2);
 		// Une seconde commande ne crée pas de doublon.
-		const again = await draftable(sql, brand, studio, api, campaignId);
-		expect(again.ready.map((p) => p.postId)).not.toContain(first.postId);
-		const deliveryId = listed?.deliveryId ?? "";
+		expect(
+			(await draftable(sql, brand, studio, api, campaignId)).ready,
+		).toEqual([]);
+		const [first] = deliveries;
+		const deliveryId = first?.deliveryId ?? "";
 		expect(await studio.deliveries.reconcile(deliveryId, api)).toMatchObject({
 			status: "draft",
 		});
-		const [remote] = fake.state.posts;
+		const remote = fake.state.posts.find((p) => p.id === first?.remoteId);
 		if (remote) remote.content = "<p>Texte modifié dans Postiz</p>";
 		expect(await studio.deliveries.reconcile(deliveryId, api)).toMatchObject({
 			status: "diverged",
 		});
-		await sql`update destinations set postiz_integration_id=${before.postiz_integration_id} where brand_id=${brand} and network='facebook'`;
 	} finally {
+		for (const d of before)
+			await sql`update destinations set postiz_integration_id=${d.postiz_integration_id},account_id=${d.account_id},display_name=${d.display_name} where brand_id=${brand} and network=${d.network}`;
 		await fake.close();
 	}
 }

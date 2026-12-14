@@ -4,37 +4,37 @@ import { z } from "zod";
 import { id } from "../../contracts/src/index.js";
 import { Failure, type Studio } from "./db.js";
 import { confirmationHash } from "./deliveries.js";
-import type { Postiz } from "./postiz.js";
+import { networks, type Postiz } from "./postiz.js";
 
-export const page = z.strictObject({
+export const account = z.strictObject({
+	network: z.enum(["facebook", "instagram"]),
 	integrationId: z.string().trim().min(1),
-	pageId: z.string().regex(/^[0-9]+$/),
+	accountId: z.string().regex(/^[0-9]+$/),
 });
 
-/** Remplace la destination Facebook fictive par la Page confirmée par le titulaire. */
-export async function bindPage(
+/** Remplace une destination fictive par le compte confirmé par le titulaire. */
+export async function bindAccount(
 	sql: Sql,
 	brand: string,
 	actor: string,
 	api: Postiz,
-	input: z.infer<typeof page>,
+	input: z.infer<typeof account>,
 ) {
-	const { integrationId, pageId } = page.parse(input);
+	const { network, integrationId, accountId } = account.parse(input);
 	const channel = (await api.channels()).find((c) => c.id === integrationId);
-	if (channel?.identifier !== "facebook" || channel.disabled)
+	if (channel?.identifier !== network || channel.disabled)
 		throw new Failure(
 			409,
 			"DESTINATION_UNVERIFIED",
-			"Cette intégration n’est pas une Page Facebook active dans Postiz",
+			`Cette intégration n’est pas un compte ${network} actif dans Postiz`,
 		);
 	await sql.begin(async (tx) => {
 		const [row] =
-			await tx`update destinations set postiz_integration_id=${integrationId},account_type='page',account_id=${pageId},display_name=${channel.name},enabled=true where brand_id=${brand} and network='facebook' returning id`;
-		if (!row)
-			throw new Failure(404, "NOT_FOUND", "Destination Facebook introuvable");
-		await tx`insert into audit_events(actor_id,action,entity_id,correlation_id,details) values(${actor},'destination_bound',${row.id},${randomUUID()},${tx.json({ integrationId, pageId, name: channel.name })})`;
+			await tx`update destinations set postiz_integration_id=${integrationId},account_type=${networks[network].type},account_id=${accountId},display_name=${channel.name},enabled=true where brand_id=${brand} and network=${network} returning id`;
+		if (!row) throw new Failure(404, "NOT_FOUND", "Destination introuvable");
+		await tx`insert into audit_events(actor_id,action,entity_id,correlation_id,details) values(${actor},'destination_bound',${row.id},${randomUUID()},${tx.json({ network, integrationId, accountId, name: channel.name })})`;
 	});
-	return { name: channel.name, integrationId, pageId };
+	return { network, name: channel.name, integrationId, accountId };
 }
 
 /** Sépare les publications envoyables en brouillon de celles écartées, avec le motif. */
@@ -77,7 +77,7 @@ export async function draftable(
 				instant: null,
 			}))
 		) {
-			skip("destination non reliée à la Page vérifiée dans Postiz");
+			skip("destination non reliée à un compte vérifié dans Postiz");
 			continue;
 		}
 		ready.push(post);
