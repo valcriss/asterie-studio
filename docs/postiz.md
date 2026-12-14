@@ -42,7 +42,7 @@ Le serveur démarre une doublure HTTP sur un port aléatoire de la boucle locale
 
 La confirmation locale porte sur une demande immuable. Chaque ligne est revérifiée avant création. Une intention pending interrompue peut être classée en échec avant création lors du rapprochement. Une ligne submitting ou uncertain sans correspondance unique reste incertaine. Un écart donne diverged et une annulation distante donne cancelled. La vérification est manuelle, sans écriture de correction dans le calendrier. Les changements à distance et les refus sont injectés en test. Conversion d’un brouillon, annulation depuis Studio, publication automatique et connexion réelle ne sont pas implémentées.
 
-## Connecteur réel, brouillons Facebook (D25)
+## Connecteur réel, brouillons Facebook et Instagram (D25, D26)
 
 Studio appelle l’API publique de Postiz (`/api/public/v1`) par le réseau `social_edge`. Il ne crée que des brouillons (`type: draft`), pour lesquels Postiz 2.26.4 ne lance aucune tâche de diffusion (lu dans son code). La commande s’exécute dans le conteneur studio-mcp :
 
@@ -50,11 +50,12 @@ Studio appelle l’API publique de Postiz (`/api/public/v1`) par le réseau `soc
 | --- | --- |
 | `channels` | Liste les intégrations Postiz, sans écriture |
 | `page <intégration> <identifiant de Page>` | Remplace la destination Facebook fictive après le mot RELIER |
-| `draft <campagne>` | Affiche les publications Facebook prêtes, puis les approuve et crée les brouillons après le mot BROUILLON |
+| `instagram <intégration> <identifiant du compte>` | Remplace la destination Instagram fictive après le mot RELIER |
+| `draft <campagne>` | Affiche les publications prêtes, puis les approuve et crée les brouillons après le mot BROUILLON |
 | `check <envoi>` | Relit l’état distant sans corriger Postiz |
 
 ```powershell
 ssh -t monserveur docker exec -it asterie-studio-studio-mcp-1 node dist/packages/server/src/postiz-cli.js channels
 ```
 
-Les publications préparées avant la liaison de la Page gardent l’ancienne destination fictive : préparer une nouvelle campagne. Instagram est écarté tant que son compte n’est pas connecté. Un brouillon modifié dans Postiz est signalé `diverged`. Facebook va chercher les images par leur adresse : les fichiers `.png` et `.jpg` de `/uploads` sont lisibles sans authentification.
+Les publications préparées avant la liaison de la Page gardent l’ancienne destination fictive : préparer une nouvelle campagne. Un réseau dont la destination n’est pas reliée est écarté avec son motif. Les publications Instagram partent avec `post_type: post`. Un brouillon modifié dans Postiz est signalé `diverged`. Facebook va chercher les images par leur adresse : les fichiers `.png` et `.jpg` de `/uploads` sont lisibles sans authentification.

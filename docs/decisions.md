@@ -76,3 +76,7 @@ Le moteur d’image produit le visuel complet, textes et logo compris, à la dem
 ## D25 — 14 décembre 2026
 
 Brancher le Postiz réel pour des brouillons de la Page Facebook uniquement. L’accord et l’envoi restent hors du MCP distant (D03, D21) : une commande interactive sur le serveur affiche les textes, demande le mot BROUILLON, enregistre l’approbation puis crée le brouillon. Option écartée : un outil MCP d’envoi, qui laisserait un agent agir sans preuve d’un accord humain. La programmation et la diffusion ne sont pas développées. L’API publique de Postiz ne rend ni l’identifiant de la Page ni les médias d’une publication : la destination est vérifiée par intégration, type et nom, l’identifiant de Page est saisi par le titulaire, et les images ne sont pas relues après envoi. La clé d’API, qui donne accès à toute l’organisation Postiz, est une variable sensible de studio-mcp ; les workers ne la reçoivent pas et n’atteignent pas Postiz. Preuves dans tests/postiz.ts et tests/postiz.test.ts.
+
+## D26 — 14 décembre 2026
+
+Étendre D25 à Instagram après la connexion du compte par le titulaire. Mêmes règles : liaison explicite par commande interactive, brouillons seuls, accord unique pour les publications affichées, résultat rendu par destination. Cela remplace la limite « Page Facebook uniquement » de D25. Preuves dans tests/postiz.ts et tests/postiz.test.ts.
