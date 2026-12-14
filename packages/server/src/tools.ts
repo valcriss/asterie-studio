@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { z } from "zod";
 import {
 	assetImport,
 	byBrand,
@@ -19,6 +20,7 @@ import {
 import { draft, schedule } from "../../contracts/src/schedule.js";
 import { failure } from "./app.js";
 import type { Studio } from "./db.js";
+import { move } from "./drafts.js";
 
 async function call(run: () => Promise<unknown>) {
 	try {
@@ -42,8 +44,22 @@ async function call(run: () => Promise<unknown>) {
 		};
 	}
 }
-export function catalog(studio: Studio, remote?: { brandId: string }) {
+export function catalog(
+	studio: Studio,
+	remote?: { brandId: string },
+	reschedule?: (input: z.infer<typeof move>) => Promise<unknown>,
+) {
 	const server = new McpServer({ name: "asterie-studio", version: "0.1.0" });
+	if (reschedule)
+		server.registerTool(
+			"campaign_reschedule",
+			{
+				description:
+					"Change uniquement la date de publications déjà programmées (voir campaign_get), à la demande explicite de l’utilisateur. Heure de Paris au format 2027-01-13T18:00. La date actuelle et la nouvelle doivent être à au moins 6 heures. Ne programme rien de nouveau et ne modifie ni texte ni image.",
+				inputSchema: move,
+			},
+			(v) => call(async () => ({ results: await reschedule(v) })),
+		);
 	if (remote)
 		server.registerTool(
 			"studio_context",

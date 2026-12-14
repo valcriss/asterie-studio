@@ -26,6 +26,7 @@ export function remote(
 	studio: Studio,
 	config: Settings,
 	verifyKey?: JWTVerifyGetKey,
+	reschedule?: Parameters<typeof catalog>[2],
 ) {
 	const { MCP_ORIGIN: origin, MCP_ISSUER: issuer } = config;
 	const resource = `${origin}/mcp`;
@@ -125,7 +126,7 @@ export function remote(
 			reply.header("Allow", "POST").code(405).send(),
 	});
 	server.post("/mcp", async (req, reply) => {
-		const mcp = catalog(studio, { brandId: config.BRAND_ID });
+		const mcp = catalog(studio, { brandId: config.BRAND_ID }, reschedule);
 		const transport = new StreamableHTTPServerTransport({
 			sessionIdGenerator: undefined,
 			enableJsonResponse: true,

@@ -3,7 +3,12 @@ import Fastify from "fastify";
 import type { Sql } from "postgres";
 import { expect } from "vitest";
 import type { Studio } from "../packages/server/src/db.js";
-import { bindAccount, send, sendable } from "../packages/server/src/drafts.js";
+import {
+	bindAccount,
+	reschedule,
+	send,
+	sendable,
+} from "../packages/server/src/drafts.js";
 import { postiz } from "../packages/server/src/postiz.js";
 
 type Stored = {
@@ -217,4 +222,68 @@ async function checkSchedule(
 	expect(fake.state.posts.map((p) => p.state)).toEqual(["QUEUE", "QUEUE"]);
 	expect(facebook.publishDate).toBe("2099-01-13T17:00:00.000Z");
 	expect((await plan()).ready).toEqual([]);
+	await checkReschedule(sql, brand, studio, api, fake, campaignId);
+}
+
+/** Déplacement demandé par un agent : la seule date change, avec 6 heures de marge. */
+async function checkReschedule(
+	sql: Sql,
+	brand: string,
+	studio: Studio,
+	api: ReturnType<typeof postiz>,
+	fake: Awaited<ReturnType<typeof fakePostiz>>,
+	campaignId: string,
+) {
+	const posts = (await studio.get(campaignId)).topics.flatMap((t) => t.posts);
+	const request = (scheduledAt: string, requestId = randomUUID()) => ({
+		requestId,
+		campaignId,
+		items: posts.map((p) => ({ postId: p.postId, scheduledAt })),
+	});
+	const run = (input: ReturnType<typeof request>, now?: number) =>
+		reschedule(sql, brand, studio, api, input, now);
+	const refused = { code: "RESCHEDULE_REFUSED" };
+	const current = Date.parse("2099-01-13T18:00:00+01:00");
+	const hour = 3_600_000;
+	// Diffusion imminente, puis nouvelle date trop proche.
+	await expect(
+		run(request("2099-01-20T18:00"), current - 5 * hour),
+	).rejects.toMatchObject(refused);
+	await expect(
+		run(request("2099-01-10T18:00"), Date.parse("2099-01-10T13:00:00+01:00")),
+	).rejects.toMatchObject(refused);
+	const [remote] = fake.state.posts;
+	if (!remote) throw Error("Publication absente");
+	remote.state = "PUBLISHED";
+	await expect(run(request("2099-01-20T18:00"))).rejects.toMatchObject(refused);
+	remote.state = "QUEUE";
+	// Refus démontré par Postiz : l'ancienne programmation reste.
+	fake.state.mode = "reject";
+	expect(await run(request("2099-01-20T18:00"))).toMatchObject([
+		{ status: "failed" },
+		{ status: "failed" },
+	]);
+	fake.state.mode = "ok";
+	const before = fake.state.posts.map((p) => p.id);
+	const moved = request("2099-01-20T18:00");
+	expect(await run(moved)).toMatchObject([
+		{ status: "scheduled", errorCode: null },
+		{ status: "scheduled", errorCode: null },
+	]);
+	expect(fake.state.posts.map((p) => p.id)).toEqual(before);
+	expect(fake.state.posts.map((p) => p.publishDate)).toEqual([
+		"2099-01-20T17:00:00.000Z",
+		"2099-01-20T17:00:00.000Z",
+	]);
+	const sent = fake.state.created.length;
+	expect(await run(moved)).toMatchObject([
+		{ status: "scheduled" },
+		{ status: "scheduled" },
+	]);
+	expect(fake.state.created).toHaveLength(sent);
+	expect(
+		(await studio.get(campaignId)).deliveries
+			.filter((d) => d.status === "scheduled")
+			.map((d) => d.scheduledAt),
+	).toEqual(["2099-01-20T18:00:00+01:00", "2099-01-20T18:00:00+01:00"]);
 }

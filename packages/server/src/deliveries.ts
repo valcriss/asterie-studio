@@ -190,6 +190,7 @@ export function deliveries(
 		campaignId: string,
 		item: Line,
 		simulation: boolean,
+		move: boolean,
 	) {
 		const key = hash([
 			item.postId,
@@ -201,13 +202,15 @@ export function deliveries(
 		return sql.begin(async (tx) => {
 			await tx`select pg_advisory_xact_lock(hashtextextended(${item.postId},8))`;
 			const [existing] =
-				await tx`select d.id,d.status,d.remote_id,d.request_key,d.request_id,d.approval_id,d.version_id,d.simulation,d.error_code from deliveries d
+				await tx`select d.id,d.status,d.remote_id,d.request_key,d.request_id,d.approval_id,d.version_id,d.simulation,d.scheduled_at,d.error_code from deliveries d
  left join delivery_replays r on r.delivery_id=d.id and r.request_id=${requestId}
  where d.post_id=${item.postId} and d.brand_id=${brand} and (r.delivery_id is not null or d.status not in ('failed','cancelled'))
  order by (r.delivery_id is not null) desc limit 1`;
-			// Un brouillon réel à programmer est mis à jour : une seule publication distante.
+			// Un brouillon réel à programmer, ou une programmation à déplacer, est mis
+			// à jour : une seule publication distante.
 			if (
-				existing?.status === "draft" &&
+				existing?.status === (move ? "scheduled" : "draft") &&
+				existing.request_key !== key &&
 				!existing.simulation &&
 				!simulation &&
 				item.payload.mode === "schedule" &&
@@ -225,6 +228,8 @@ export function deliveries(
 						requestId: String(existing.request_id),
 						requestKey: String(existing.request_key),
 						approvalId: String(existing.approval_id),
+						status: String(existing.status),
+						scheduledAt: existing.scheduled_at as Date | null,
 					},
 				};
 			}
@@ -243,6 +248,7 @@ export function deliveries(
 					errorCode: existing.error_code,
 				};
 			}
+			if (move) fail("VERSION_CONFLICT", "Publication plus programmée");
 			const current = await validate(tx, campaignId, item);
 			if (!isDeepStrictEqual(current, item))
 				fail("VERSION_CONFLICT", "Demande modifiée");
@@ -270,12 +276,19 @@ export function deliveries(
 		requestId: string,
 		campaignId: string,
 		item: Line,
+		move: boolean,
 	) {
-		const intent = await reserve(requestId, campaignId, item, api.simulation);
+		const intent = await reserve(
+			requestId,
+			campaignId,
+			item,
+			api.simulation,
+			move,
+		);
 		if (!intent.fresh) return intent;
 		const { id, key, draft: previous } = intent;
-		// Tant que rien n'est soumis, un brouillon à convertir reste intact.
-		const before = previous ? "draft" : "pending";
+		// Tant que rien n'est soumis, la publication distante reste intacte.
+		const before = previous?.status ?? "pending";
 		let started = false;
 		try {
 			if (!(await api.matches(item.payload)))
@@ -299,18 +312,18 @@ export function deliveries(
 				if (!isDeepStrictEqual(current, item))
 					fail("VERSION_CONFLICT", "Accord périmé");
 				const rows = previous
-					? await tx`update deliveries set status='submitting',request_id=${requestId},request_key=${key},approval_id=${item.approvalId},scheduled_at=${item.payload.instant},confirmed_by=${actor},confirmed_at=clock_timestamp(),error_code=null where id=${id} and status='draft' returning id`
+					? await tx`update deliveries set status='submitting',request_id=${requestId},request_key=${key},approval_id=${item.approvalId},scheduled_at=${item.payload.instant},confirmed_by=${actor},confirmed_at=clock_timestamp(),error_code=null where id=${id} and status=${previous.status} and request_key=${previous.requestKey} returning id`
 					: await tx`update deliveries set status='submitting' where id=${id} and status='pending' returning id`;
 				if (!rows.length) fail("DELIVERY_ACTIVE", "Envoi déjà commencé");
 				if (previous) {
 					await tx`insert into delivery_replays values(${brand},${requestId},${item.postId},${id}) on conflict do nothing`;
-					await tx`insert into audit_events(actor_id,action,entity_id,correlation_id,details) values(${actor},'schedule_confirmed',${id},${requestId},${tx.json({ key })})`;
+					await tx`insert into audit_events(actor_id,action,entity_id,correlation_id,details) values(${actor},${move ? "rescheduled" : "schedule_confirmed"},${id},${requestId},${tx.json({ key })})`;
 				}
 			});
 			started = true;
 			const response = await api.submit(id, item.payload, previous?.remoteId);
 			if (!response && previous) {
-				await sql`update deliveries set status='draft',request_id=${previous.requestId},request_key=${previous.requestKey},approval_id=${previous.approvalId},scheduled_at=null,error_code='REMOTE_REJECTED',checked_at=clock_timestamp() where brand_id=${brand} and id=${id} and status='submitting'`;
+				await sql`update deliveries set status=${previous.status},request_id=${previous.requestId},request_key=${previous.requestKey},approval_id=${previous.approvalId},scheduled_at=${previous.scheduledAt},error_code='REMOTE_REJECTED',checked_at=clock_timestamp() where brand_id=${brand} and id=${id} and status='submitting'`;
 				return {
 					id,
 					status: "failed",
@@ -362,6 +375,7 @@ export function deliveries(
 			confirmedDigest: string,
 			api: Calendar,
 			enabled: boolean,
+			move = false,
 		) {
 			if (!enabled) fail("DISABLED", "Simulation désactivée");
 			const stored = await load(requestId);
@@ -377,7 +391,7 @@ export function deliveries(
 				try {
 					results.push({
 						postId: item.postId,
-						...(await send(api, requestId, stored.campaignId, item)),
+						...(await send(api, requestId, stored.campaignId, item, move)),
 					});
 				} catch (error) {
 					if (!(error instanceof Failure)) throw error;

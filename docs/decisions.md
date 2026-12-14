@@ -84,3 +84,7 @@ Brancher le Postiz réel pour des brouillons de la Page Facebook uniquement. L�
 ## D27 — 14 décembre 2026
 
 Développer la programmation depuis Studio à la demande du titulaire. Elle reste hors du MCP distant : la commande interactive affiche comptes, créneaux de Paris et textes, et exige le mot PROGRAMMER, qui vaut approbation et instruction de programmation, enregistrées séparément (D03). `PUBLISH_ENABLED=false` continue de s’appliquer au serveur MCP ; il ne concerne pas cette commande, dont la confirmation tapée est la seule autorisation de diffusion. `now` reste exclu. Un envoi garde une seule publication distante quand un brouillon devient une programmation. Preuves dans tests/postiz.ts et tests/postiz.test.ts.
+
+## D28 — 14 décembre 2026
+
+À la demande du titulaire, ouvrir au MCP distant un seul geste sur la diffusion : changer la date d’une publication réelle qu’il a déjà programmée (`campaign_reschedule`). Texte, visuels, compte et identifiant distant restent ceux approuvés, et rien ne peut être approuvé, programmé pour la première fois, annulé ou publié immédiatement à distance. La date actuelle et la nouvelle doivent être à au moins 6 heures, limite choisie par le titulaire. Une publication déplacée ou modifiée à la main dans Postiz n’est pas touchée. Le serveur ne vérifie pas qu’une demande de l’agent vient bien d’une instruction humaine : ce risque est accepté pour ce seul geste, qui laisse au moins 6 heures pour corriger dans Postiz. L’outil n’est proposé que si le service MCP dispose de la clé Postiz. Preuves dans tests/postiz.ts.

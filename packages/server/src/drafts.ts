@@ -189,3 +189,95 @@ export async function send(
 		true,
 	);
 }
+
+// Marge qui empêche un agent de provoquer ou de retarder une diffusion imminente.
+const notice = 6 * 3_600_000;
+export const move = z.strictObject({
+	requestId: id,
+	campaignId: id,
+	items: z
+		.array(z.strictObject({ postId: id, scheduledAt: z.string() }))
+		.min(1)
+		.max(6),
+});
+
+/**
+ * Change la seule date de publications déjà programmées par le titulaire.
+ * Appelable par un agent : ni contenu, ni compte, ni nouvelle publication (D28).
+ */
+export async function reschedule(
+	sql: Sql,
+	brand: string,
+	studio: Studio,
+	api: Postiz,
+	input: z.infer<typeof move>,
+	now = Date.now(),
+) {
+	const { requestId, campaignId, items } = move.parse(input);
+	const campaign = await studio.get(campaignId);
+	const posts = campaign.topics.flatMap((topic) => topic.posts);
+	const refuse = (message: string): never => {
+		throw new Failure(409, "RESCHEDULE_REFUSED", message);
+	};
+	const soon = "à moins de 6 heures : modifiez cette publication dans Postiz";
+	const lines = [];
+	for (const item of items) {
+		const post = posts.find((p) => p.postId === item.postId);
+		const delivery = campaign.deliveries.find(
+			(d) =>
+				d.postId === item.postId && d.status === "scheduled" && !d.simulation,
+		);
+		if (!post?.approvalId || !delivery?.scheduledAt || !delivery.remoteId)
+			return refuse(
+				"Seule une publication déjà programmée peut changer de date",
+			);
+		const scheduledAt = slot(item.scheduledAt, now);
+		const current = Date.parse(delivery.scheduledAt);
+		if (current < now + notice) refuse(`Diffusion prévue ${soon}`);
+		if (Date.parse(scheduledAt) < now + notice)
+			refuse("La nouvelle date doit être à au moins 6 heures");
+		const [destination] =
+			await sql`select postiz_integration_id as "integrationId" from destinations where brand_id=${brand} and id=${post.destination.destinationId} and enabled`;
+		const data = {
+			mode: "schedule" as const,
+			integrationId: String(destination?.integrationId),
+			destination: post.destination,
+			caption: post.caption,
+			media: [],
+			instant: new Date(current).toISOString(),
+		};
+		const [remote] = await api.find(
+			delivery.deliveryId,
+			data,
+			delivery.remoteId,
+		);
+		// Une nouvelle demande identique retrouve la date déjà appliquée.
+		const applied = current === Date.parse(scheduledAt);
+		if (
+			!(await api.matches(data)) ||
+			remote?.state !== "scheduled" ||
+			remote.payload.caption !== post.caption ||
+			(!applied && remote.payload.instant !== data.instant)
+		)
+			refuse("Publication modifiée dans Postiz : agissez depuis Postiz");
+		lines.push({
+			postId: post.postId,
+			expectedVersion: post.version,
+			approvalId: post.approvalId,
+			scheduledAt,
+			timezone: "Europe/Paris" as const,
+		});
+	}
+	const plan = await studio.deliveries.propose(
+		{ requestId, campaignId, items: lines },
+		"schedule",
+		false,
+	);
+	return studio.deliveries.confirm(
+		plan.requestId,
+		confirmationHash(plan),
+		api,
+		true,
+		true,
+	);
+}
