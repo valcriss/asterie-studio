@@ -57,4 +57,4 @@ Studio appelle l’API publique de Postiz (`/api/public/v1`) par le réseau `soc
 ssh -t monserveur docker exec -it asterie-studio-studio-mcp-1 node dist/packages/server/src/postiz-cli.js channels
 ```
 
-Les publications préparées avant la liaison de la Page gardent l’ancienne destination fictive : préparer une nouvelle campagne. Instagram est écarté tant que son compte n’est pas connecté. Un brouillon modifié dans Postiz est signalé `diverged`. Avant toute programmation, `/uploads` devra être lisible sans authentification : Facebook va chercher les images par leur adresse.
+Les publications préparées avant la liaison de la Page gardent l’ancienne destination fictive : préparer une nouvelle campagne. Instagram est écarté tant que son compte n’est pas connecté. Un brouillon modifié dans Postiz est signalé `diverged`. Facebook va chercher les images par leur adresse : les fichiers `.png` et `.jpg` de `/uploads` sont lisibles sans authentification.

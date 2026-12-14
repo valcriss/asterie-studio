@@ -50,7 +50,7 @@ La révision 18, déployée le 14 décembre 2026, met le serveur et les deux wor
 
 La révision 21, déployée le 14 décembre 2026, met le serveur sur l’image du commit `fbb3e70` et renseigne les trois références par défaut ; les workers restent sur `8993f97`.
 
-Depuis le 14 décembre 2026, `social.asterie.eu` est protégé par Authentik (application `postiz`, réservée au titulaire) à la place du mot de passe temporaire. La configuration précédente est conservée sur l’hôte dans `dynamic.yml.avant-social-authentik`. Les images de `/uploads` devront être rendues publiques avant toute publication, Facebook compris.
+Depuis le 14 décembre 2026, `social.asterie.eu` est protégé par Authentik (application `postiz`, réservée au titulaire) à la place du mot de passe temporaire. La configuration précédente est conservée sur l’hôte dans `dynamic.yml.avant-social-authentik`. La route Traefik `social-uploads` rend publics en lecture seule les fichiers `.png` et `.jpg` de `/uploads`, que Facebook va chercher par leur adresse ; la configuration précédente est dans `dynamic.yml.avant-social-uploads`.
 
 ### Activer les brouillons Postiz
 
