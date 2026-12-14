@@ -86,4 +86,4 @@ campaign_get conserve le statut éditorial draft et fournit séparément deliver
 
 `campaign_unschedule` prend campaignId et postIds. Il remet en brouillon des publications `scheduled` non modifiées dans Postiz.
 
-Ces deux outils n’existent que sur le serveur distant avec la clé Postiz. En cas d’`uncertain`, vérifier Postiz avant toute autre demande.
+Ces deux outils n’existent que sur le serveur distant avec la clé Postiz. Celui-ci ne propose alors plus `post_approve`, qui renvoyait l’agent vers une confirmation locale. En cas d’`uncertain`, vérifier Postiz avant toute autre demande.

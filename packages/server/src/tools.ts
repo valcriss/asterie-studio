@@ -59,7 +59,7 @@ export function catalog(
 			"campaign_publish",
 			{
 				description:
-					"Programme la PUBLICATION PUBLIQUE sur Facebook et Instagram. À n’appeler qu’après avoir montré à l’utilisateur, pour chaque publication, le visuel (visual_preview), le texte complet, le compte et la date, et reçu son accord explicite. contentHash est celui de campaign_get pour le contenu montré. Heure de Paris au format 2027-01-13T18:00, à au moins une heure.",
+					"Programme la PUBLICATION PUBLIQUE sur Facebook et Instagram. À n’appeler qu’après avoir montré à l’utilisateur, pour chaque publication, le visuel (visual_preview), le texte complet, le compte et la date, et reçu son accord explicite. Aucune approbation préalable ni confirmation sur le serveur : cet outil enregistre l’accord et programme. contentHash est celui de campaign_get pour le contenu montré. Heure de Paris au format 2027-01-13T18:00, à au moins une heure.",
 				inputSchema: publication,
 				annotations: { destructiveHint: true, openWorldHint: true },
 			},
@@ -160,43 +160,46 @@ export function catalog(
 	server.registerTool("post_update", { inputSchema: update }, (v) =>
 		call(() => studio.posts.update(v)),
 	);
-	server.registerTool(
-		"post_approve",
-		{
-			description:
-				"Présente le contenu pour confirmation locale. Aucun accord enregistré par MCP.",
-			inputSchema: approval,
-		},
-		async (v) => {
-			try {
-				const post = await studio.posts.review(v);
-				const images = await Promise.all(
-					post.assetIds.map(async (id) => ({
-						type: "image" as const,
-						mimeType: "image/png",
-						data: (await studio.media.preview(id)).data.toString("base64"),
-					})),
-				);
-				return {
-					content: [
-						{
-							type: "text" as const,
-							text: JSON.stringify({
-								...post,
-								status: "confirmation_required",
-								requestId: v.requestId,
-							}),
-						},
-						...images,
-					],
-				};
-			} catch (error) {
-				return call(async () => {
-					throw error;
-				});
-			}
-		},
-	);
+	// Avec la programmation à distance, cette présentation sans effet égarait
+	// l’agent : il attendait une confirmation sur le serveur.
+	if (!calendar)
+		server.registerTool(
+			"post_approve",
+			{
+				description:
+					"Présente le contenu pour confirmation locale. Aucun accord enregistré par MCP.",
+				inputSchema: approval,
+			},
+			async (v) => {
+				try {
+					const post = await studio.posts.review(v);
+					const images = await Promise.all(
+						post.assetIds.map(async (id) => ({
+							type: "image" as const,
+							mimeType: "image/png",
+							data: (await studio.media.preview(id)).data.toString("base64"),
+						})),
+					);
+					return {
+						content: [
+							{
+								type: "text" as const,
+								text: JSON.stringify({
+									...post,
+									status: "confirmation_required",
+									requestId: v.requestId,
+								}),
+							},
+							...images,
+						],
+					};
+				} catch (error) {
+					return call(async () => {
+						throw error;
+					});
+				}
+			},
+		);
 	if (remote) return server;
 	server.registerTool(
 		"campaign_schedule",

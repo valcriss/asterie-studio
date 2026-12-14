@@ -1,7 +1,11 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { expect, test } from "vitest";
 import type { Payload } from "../packages/contracts/src/schedule.js";
+import type { Studio } from "../packages/server/src/db.js";
 import { slot } from "../packages/server/src/drafts.js";
 import { postiz, toHtml, toText } from "../packages/server/src/postiz.js";
+import { catalog } from "../packages/server/src/tools.js";
 import { fakePostiz } from "./postiz.js";
 
 const caption = "Été : 600 € & <vous> ?\n\nLigne « deux »";
@@ -111,4 +115,25 @@ test("programmation : met à jour le brouillon et relit la date", async () => {
 	} finally {
 		await fake.close();
 	}
+});
+
+test("outils distants : programmer sans passer par l’approbation locale", async () => {
+	const names = async (calendar?: Parameters<typeof catalog>[2]) => {
+		const [left, right] = InMemoryTransport.createLinkedPair();
+		const client = new Client({ name: "test", version: "1" });
+		await catalog({} as Studio, { brandId: "b" }, calendar).connect(right);
+		await client.connect(left);
+		const list = (await client.listTools()).tools.map((t) => t.name);
+		await client.close();
+		return list;
+	};
+	const nothing = async () => null;
+	const open = await names({
+		publish: nothing,
+		reschedule: nothing,
+		unschedule: nothing,
+	});
+	expect(open).toContain("campaign_publish");
+	expect(open).not.toContain("post_approve");
+	expect(await names()).toContain("post_approve");
 });
