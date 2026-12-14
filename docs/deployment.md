@@ -42,6 +42,8 @@ Retour arrière : supprimer les variables de mode, de sortie et de politique de 
 
 La révision 15 de `asterie-studio`, déployée le 13 décembre 2026, active les deux moteurs avec les images du commit `2879831`. Seuls les workers ont été recréés.
 
+La révision 18, déployée le 14 décembre 2026, met le serveur et les deux workers sur les images du commit `8993f97`, construites sur l’hôte (visuel complet, D24). Retour arrière : remettre `STUDIO_IMAGE` et les deux images de workers de la révision 15.
+
 ## Publication d’une version
 
 Pousser un tag de version, par exemple `1.2.3`, `v1.2.3` ou `1.2.3-rc.1`, sur le commit validé. Les métadonnées SemVer avec + sont exclues. Le workflow images.yml rejoue les contrôles de la CI, y compris PostgreSQL, la stack simulée et la restauration, avant connexion au registre. Il publie les images Linux AMD64 asterie-studio et asterie-ops sous ghcr.io/valcriss, chacune avec le SHA complet et le tag Git exact. Le lancement manuel sur main conserve uniquement le SHA. Aucun alias latest ni déploiement automatique. Le label OCI org.opencontainers.image.source du Dockerfile lie les deux images au dépôt.
