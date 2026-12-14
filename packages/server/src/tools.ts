@@ -20,7 +20,7 @@ import {
 import { draft, schedule } from "../../contracts/src/schedule.js";
 import { failure } from "./app.js";
 import type { Studio } from "./db.js";
-import { move } from "./drafts.js";
+import { cancellation, move, publication } from "./drafts.js";
 
 async function call(run: () => Promise<unknown>) {
 	try {
@@ -47,10 +47,33 @@ async function call(run: () => Promise<unknown>) {
 export function catalog(
 	studio: Studio,
 	remote?: { brandId: string },
-	reschedule?: (input: z.infer<typeof move>) => Promise<unknown>,
+	calendar?: {
+		publish(input: z.infer<typeof publication>): Promise<unknown>;
+		reschedule(input: z.infer<typeof move>): Promise<unknown>;
+		unschedule(input: z.infer<typeof cancellation>): Promise<unknown>;
+	},
 ) {
 	const server = new McpServer({ name: "asterie-studio", version: "0.1.0" });
-	if (reschedule)
+	if (calendar) {
+		server.registerTool(
+			"campaign_publish",
+			{
+				description:
+					"Programme la PUBLICATION PUBLIQUE sur Facebook et Instagram. À n’appeler qu’après avoir montré à l’utilisateur, pour chaque publication, le visuel (visual_preview), le texte complet, le compte et la date, et reçu son accord explicite. contentHash est celui de campaign_get pour le contenu montré. Heure de Paris au format 2027-01-13T18:00, à au moins une heure.",
+				inputSchema: publication,
+				annotations: { destructiveHint: true, openWorldHint: true },
+			},
+			(v) => call(async () => ({ results: await calendar.publish(v) })),
+		);
+		server.registerTool(
+			"campaign_unschedule",
+			{
+				description:
+					"Annule la programmation de publications pas encore parties, à la demande de l’utilisateur : elles redeviennent des brouillons dans Postiz.",
+				inputSchema: cancellation,
+			},
+			(v) => call(async () => ({ results: await calendar.unschedule(v) })),
+		);
 		server.registerTool(
 			"campaign_reschedule",
 			{
@@ -58,8 +81,9 @@ export function catalog(
 					"Change uniquement la date de publications déjà programmées (voir campaign_get), à la demande explicite de l’utilisateur. Heure de Paris au format 2027-01-13T18:00. La date actuelle et la nouvelle doivent être à au moins 6 heures. Ne programme rien de nouveau et ne modifie ni texte ni image.",
 				inputSchema: move,
 			},
-			(v) => call(async () => ({ results: await reschedule(v) })),
+			(v) => call(async () => ({ results: await calendar.reschedule(v) })),
 		);
+	}
 	if (remote)
 		server.registerTool(
 			"studio_context",

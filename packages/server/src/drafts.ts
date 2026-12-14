@@ -65,8 +65,8 @@ export function slot(value: string, now = Date.now()) {
 
 /**
  * Sépare les publications envoyables de celles écartées, avec le motif.
- * Sans créneaux : nouveaux brouillons. Avec un créneau par sujet : programmation,
- * y compris des brouillons encore intacts dans Postiz.
+ * Sans créneaux : nouveaux brouillons. Avec `at` : programmation des publications
+ * pour lesquelles il rend une date, y compris des brouillons encore intacts.
  */
 export async function sendable(
 	sql: Sql,
@@ -74,19 +74,15 @@ export async function sendable(
 	studio: Studio,
 	api: Postiz,
 	campaignId: string,
-	slots: string[] | null = null,
+	at: ((post: Post, topic: number) => string | null) | null = null,
 ) {
 	const campaign = await studio.get(id.parse(campaignId));
-	if (slots && slots.length !== campaign.topics.length)
-		throw new Failure(
-			409,
-			"INVALID_INPUT",
-			`Indiquez un créneau par sujet : la campagne en compte ${campaign.topics.length}`,
-		);
 	const ready: Ready[] = [];
 	const skipped: { postId: string; network: string; reason: string }[] = [];
 	for (const [index, topic] of campaign.topics.entries())
 		for (const post of topic.posts) {
+			const scheduledAt = at ? at(post, index) : null;
+			if (at && !scheduledAt) continue;
 			const skip = (reason: string) =>
 				skipped.push({
 					postId: post.postId,
@@ -99,7 +95,7 @@ export async function sendable(
 					!["failed", "cancelled"].includes(d.status),
 			);
 			const convertible =
-				slots && active?.status === "draft" && !active.simulation;
+				at && active?.status === "draft" && !active.simulation;
 			if (active && !convertible) {
 				skip(`envoi existant à l’état ${active.status}`);
 				continue;
@@ -137,11 +133,7 @@ export async function sendable(
 					continue;
 				} else replaces = true;
 			}
-			ready.push({
-				...post,
-				scheduledAt: slots ? slot(slots[index] ?? "") : null,
-				replaces,
-			});
+			ready.push({ ...post, scheduledAt, replaces });
 		}
 	return { ready, skipped };
 }
@@ -280,4 +272,130 @@ export async function reschedule(
 		true,
 		true,
 	);
+}
+
+// Délai qui laisse au titulaire le temps d'annuler une programmation demandée par un agent.
+const lead = 3_600_000;
+export const publication = z.strictObject({
+	campaignId: id,
+	items: z
+		.array(
+			z.strictObject({
+				postId: id,
+				contentHash: z.string(),
+				scheduledAt: z.string(),
+			}),
+		)
+		.min(1)
+		.max(6),
+});
+export const cancellation = z.strictObject({
+	campaignId: id,
+	postIds: z.array(id).min(1).max(6),
+});
+
+/**
+ * Programme, à la demande de l'utilisateur dans sa conversation, exactement les
+ * contenus désignés par leur empreinte (D29). Tout ou rien avant le premier envoi.
+ */
+export async function publish(
+	sql: Sql,
+	brand: string,
+	actor: string,
+	studio: Studio,
+	api: Postiz,
+	input: z.infer<typeof publication>,
+	now = Date.now(),
+) {
+	const { campaignId, items } = publication.parse(input);
+	const campaign = await studio.get(campaignId);
+	const posts = campaign.topics.flatMap((topic) => topic.posts);
+	const refuse = (message: string): never => {
+		throw new Failure(409, "PUBLISH_REFUSED", message);
+	};
+	if (new Set(items.map((i) => i.postId)).size !== items.length)
+		refuse("Publication en double");
+	const times = new Map<string, string>();
+	const done: { postId: string; id: string; status: string }[] = [];
+	for (const item of items) {
+		const post = posts.find((p) => p.postId === item.postId);
+		if (post?.contentHash !== item.contentHash)
+			return refuse(
+				"Contenu inconnu ou modifié : relisez la campagne et montrez-le de nouveau à l’utilisateur",
+			);
+		const scheduledAt = slot(item.scheduledAt, now);
+		const delivery = campaign.deliveries.find(
+			(d) =>
+				d.postId === item.postId && d.status === "scheduled" && !d.simulation,
+		);
+		if (delivery) {
+			if (
+				delivery.versionId !== post.versionId ||
+				Date.parse(delivery.scheduledAt ?? "") !== Date.parse(scheduledAt)
+			)
+				refuse(
+					"Déjà programmée : utilisez campaign_reschedule ou campaign_unschedule",
+				);
+			done.push({
+				postId: item.postId,
+				id: delivery.deliveryId,
+				status: "scheduled",
+			});
+			continue;
+		}
+		if (Date.parse(scheduledAt) < now + lead)
+			refuse("La diffusion doit être prévue dans au moins une heure");
+		times.set(item.postId, scheduledAt);
+	}
+	if (!times.size) return done;
+	const { ready, skipped } = await sendable(
+		sql,
+		brand,
+		studio,
+		api,
+		campaignId,
+		(post) => times.get(post.postId) ?? null,
+	);
+	const [first] = skipped;
+	if (first) refuse(`Publication ${first.network} : ${first.reason}`);
+	const results = await send(studio, api, campaignId, ready);
+	for (const result of results)
+		if ("id" in result)
+			await sql`insert into audit_events(actor_id,action,entity_id,correlation_id,details) values(${actor},'agent_publication',${result.id},${randomUUID()},${sql.json({ status: result.status })})`;
+	return [...done, ...results];
+}
+
+/** Remet en brouillon des publications programmées pas encore parties. */
+export async function unschedule(
+	studio: Studio,
+	api: Postiz,
+	input: z.infer<typeof cancellation>,
+) {
+	const { campaignId, postIds } = cancellation.parse(input);
+	const campaign = await studio.get(campaignId);
+	const targets = postIds.map((postId) => {
+		const delivery = campaign.deliveries.find(
+			(d) => d.postId === postId && d.status === "scheduled" && !d.simulation,
+		);
+		if (!delivery)
+			throw new Failure(
+				409,
+				"PUBLISH_REFUSED",
+				"Seule une publication programmée peut être annulée",
+			);
+		return { postId, deliveryId: delivery.deliveryId };
+	});
+	const results = [];
+	for (const { postId, deliveryId } of targets) {
+		try {
+			results.push({
+				postId,
+				...(await studio.deliveries.unschedule(deliveryId, api)),
+			});
+		} catch (error) {
+			if (!(error instanceof Failure)) throw error;
+			results.push({ postId, status: "blocked", errorCode: error.code });
+		}
+	}
+	return results;
 }

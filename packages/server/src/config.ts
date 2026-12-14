@@ -27,6 +27,7 @@ export async function connect() {
 		await migrate(sql);
 		return {
 			sql,
+			actor: env.PRINCIPAL_ID,
 			studio: service(
 				sql,
 				env.BRAND_ID,

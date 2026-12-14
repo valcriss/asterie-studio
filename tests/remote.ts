@@ -97,6 +97,7 @@ export async function checkRemote(
 		expect(names).not.toContain("campaign_draft");
 		// Proposé seulement avec une clé Postiz.
 		expect(names).not.toContain("campaign_reschedule");
+		expect(names).not.toContain("campaign_publish");
 		const context = await client.callTool({
 			name: "studio_context",
 			arguments: {},

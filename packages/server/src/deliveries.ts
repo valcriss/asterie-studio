@@ -271,6 +271,10 @@ export function deliveries(
 		if (!row) fail("DELIVERY_ACTIVE", "État modifié, relire la campagne");
 		return { id: deliveryId, status, remoteId, errorCode };
 	}
+	// Sans cela, redemander le même créneau passerait pour une répétition.
+	async function forgetSlot(deliveryId: string) {
+		await sql`update deliveries set scheduled_at=null,request_key=request_key||':'||${randomUUID()} where brand_id=${brand} and id=${deliveryId} and status='draft'`;
+	}
 	async function send(
 		api: Calendar,
 		requestId: string,
@@ -444,8 +448,17 @@ export function deliveries(
 				item.payload.mode === "schedule" &&
 				result.state === "draft" &&
 				result.payload.caption === item.payload.caption
-			)
-				return finish(deliveryId, "draft", result.id, null, row.status);
+			) {
+				const state = await finish(
+					deliveryId,
+					"draft",
+					result.id,
+					null,
+					row.status,
+				);
+				await forgetSlot(deliveryId);
+				return state;
+			}
 			const changed =
 				!isDeepStrictEqual(item.payload, result.payload) ||
 				(item.payload.mode === "draft"
@@ -462,6 +475,66 @@ export function deliveries(
 				changed ? "REMOTE_CHANGED" : null,
 				row.status,
 			);
+		},
+		/** Remet une publication programmée en brouillon : plus rien ne partira. */
+		async unschedule(deliveryId: string, api: Calendar) {
+			const [row] =
+				await sql`select d.status,d.remote_id,d.post_id,d.request_id,d.simulation,s.plan from deliveries d join schedule_requests s using(brand_id,request_id) where d.brand_id=${brand} and d.id=${deliveryId}`;
+			const item = row
+				? plan.parse(row.plan).items.find((i) => i.postId === row.post_id)
+				: undefined;
+			if (!item || row?.status !== "scheduled" || row.simulation)
+				fail("VERSION_CONFLICT", "Publication plus programmée");
+			const data = {
+				...item.payload,
+				mode: "draft" as const,
+				instant: null,
+			};
+			const [remote] = await api.find(deliveryId, data, row.remote_id);
+			if (
+				remote?.state !== "scheduled" ||
+				remote.payload.caption !== data.caption ||
+				!(await api.matches(data))
+			)
+				fail("REMOTE_CHANGED", "Publication modifiée ou déjà partie");
+			for (const [index, asset] of item.assetIds.entries()) {
+				const file = await storage.preview(asset);
+				if (file.metadata.exportSha256 !== data.media[index])
+					fail("VERSION_CONFLICT", "Média modifié");
+				await api.upload(file.data, file.metadata.exportSha256);
+			}
+			const [claimed] =
+				await sql`update deliveries set status='submitting' where brand_id=${brand} and id=${deliveryId} and status='scheduled' returning id`;
+			if (!claimed) fail("DELIVERY_ACTIVE", "État modifié, relire la campagne");
+			try {
+				const response = await api.submit(deliveryId, data, row.remote_id);
+				if (!response)
+					return await finish(
+						deliveryId,
+						"scheduled",
+						null,
+						"REMOTE_REJECTED",
+						"submitting",
+					);
+				if (response.state !== "draft") throw Error();
+				await finish(deliveryId, "draft", response.id, null, "submitting");
+				await forgetSlot(deliveryId);
+				await sql`insert into audit_events(actor_id,action,entity_id,correlation_id,details) values(${actor},'unscheduled',${deliveryId},${row.request_id},${sql.json({})})`;
+				return {
+					id: deliveryId,
+					status: "draft",
+					remoteId: response.id,
+					errorCode: null,
+				};
+			} catch {
+				return finish(
+					deliveryId,
+					"uncertain",
+					null,
+					"RECONCILE_REQUIRED",
+					"submitting",
+				);
+			}
 		},
 		/** Libère un brouillon réel que le titulaire a supprimé dans Postiz. */
 		async release(deliveryId: string) {

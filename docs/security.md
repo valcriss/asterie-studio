@@ -5,7 +5,7 @@
 | Identité | Autorisé | Interdit |
 | --- | --- | --- |
 | Utilisateur identifié via MCP | Lire et préparer sa marque, confirmer une version et son créneau | Accéder aux secrets ou changer de marque sans droit |
-| Agent MCP distant | Déplacer la date d’une publication déjà programmée, à plus de 6 heures (D28) | Approuver, programmer, publier, annuler |
+| Agent MCP distant | Programmer à plus d’une heure le contenu présenté, déplacer, annuler (D28, D29) | Publier immédiatement, changer de compte |
 | n8n | Créer et suivre une campagne de sa marque | Approuver, programmer, changer de compte |
 | Worker Claude ou Codex | Réserver ses tâches, lire leurs entrées et écrire leurs résultats | Consulter les autres tâches, la base, Docker ou Postiz |
 | Serveur Studio | Appliquer les règles, conserver les versions et appeler Postiz | Accéder aux données financières de production |

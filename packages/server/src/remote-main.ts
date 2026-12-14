@@ -1,6 +1,6 @@
 import { bootstrap } from "./bootstrap.js";
 import { connect } from "./config.js";
-import { reschedule } from "./drafts.js";
+import { publish, reschedule, unschedule } from "./drafts.js";
 import { postiz } from "./postiz.js";
 import { remote, remoteConfig } from "./remote.js";
 
@@ -15,7 +15,7 @@ try {
 	const db = await connect();
 	if (process.env.STUDIO_BOOTSTRAP === "simulation")
 		await bootstrap(db.sql, config.BRAND_ID);
-	// Sans clé Postiz, le changement de date n'est pas proposé.
+	// Sans clé Postiz, aucun outil de diffusion n'est proposé.
 	const api = process.env.POSTIZ_API_KEY
 		? postiz(String(process.env.POSTIZ_URL), process.env.POSTIZ_API_KEY)
 		: null;
@@ -24,7 +24,13 @@ try {
 		config,
 		undefined,
 		api
-			? (input) => reschedule(db.sql, config.BRAND_ID, db.studio, api, input)
+			? {
+					publish: (input) =>
+						publish(db.sql, config.BRAND_ID, db.actor, db.studio, api, input),
+					reschedule: (input) =>
+						reschedule(db.sql, config.BRAND_ID, db.studio, api, input),
+					unschedule: (input) => unschedule(db.studio, api, input),
+				}
 			: undefined,
 	);
 	server.addHook("onClose", async () => {

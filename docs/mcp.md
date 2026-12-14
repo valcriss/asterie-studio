@@ -79,3 +79,11 @@ campaign_get conserve le statut éditorial draft et fournit séparément deliver
 ## Changer la date (D28)
 
 `campaign_reschedule` prend requestId, campaignId et une à six lignes `{postId, scheduledAt}`, avec une heure de Paris comme `2027-01-13T18:00` (ajouter `+01:00` ou `+02:00` si elle existe deux fois). Il n’est proposé que par le serveur distant, avec la clé Postiz. Toutes les lignes sont vérifiées avant le premier envoi ; un refus rend `RESCHEDULE_REFUSED` et ne change rien. Les publications doivent être réelles, au statut `scheduled`, non modifiées dans Postiz, avec une date actuelle et une nouvelle date à au moins 6 heures. L’approbation d’origine est réutilisée. Chaque ligne rend son état ; en cas d’`uncertain`, relire la campagne et vérifier Postiz avant toute autre demande.
+
+## Programmer et annuler (D29)
+
+`campaign_publish` prend campaignId et une à six lignes `{postId, contentHash, scheduledAt}`. Avant de l’appeler, montrer les visuels, les textes complets, les comptes et la date, et obtenir l’accord de l’utilisateur. contentHash est celui lu par campaign_get. La date suit le format de `campaign_reschedule`, à au moins une heure. Un brouillon intact est réutilisé ; une répétition à l’identique ne renvoie rien à Postiz. Un refus rend `PUBLISH_REFUSED`.
+
+`campaign_unschedule` prend campaignId et postIds. Il remet en brouillon des publications `scheduled` non modifiées dans Postiz.
+
+Ces deux outils n’existent que sur le serveur distant avec la clé Postiz. En cas d’`uncertain`, vérifier Postiz avant toute autre demande.

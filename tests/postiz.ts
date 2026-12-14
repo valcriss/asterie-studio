@@ -5,9 +5,11 @@ import { expect } from "vitest";
 import type { Studio } from "../packages/server/src/db.js";
 import {
 	bindAccount,
+	publish,
 	reschedule,
 	send,
 	sendable,
+	unschedule,
 } from "../packages/server/src/drafts.js";
 import { postiz } from "../packages/server/src/postiz.js";
 
@@ -188,11 +190,8 @@ async function checkSchedule(
 	fake: Awaited<ReturnType<typeof fakePostiz>>,
 	campaignId: string,
 ) {
-	const slots = ["2099-01-13T18:00"];
-	const plan = () => sendable(sql, brand, studio, api, campaignId, slots);
-	await expect(
-		sendable(sql, brand, studio, api, campaignId, []),
-	).rejects.toMatchObject({ code: "INVALID_INPUT" });
+	const at = "2099-01-13T18:00:00+01:00";
+	const plan = () => sendable(sql, brand, studio, api, campaignId, () => at);
 	const [facebook, instagram] = fake.state.posts;
 	if (!facebook || !instagram) throw Error("Brouillons absents");
 	// Programmée à la main dans Postiz : Studio n'y touche pas.
@@ -286,4 +285,70 @@ async function checkReschedule(
 			.filter((d) => d.status === "scheduled")
 			.map((d) => d.scheduledAt),
 	).toEqual(["2099-01-20T18:00:00+01:00", "2099-01-20T18:00:00+01:00"]);
+	await checkPublish(sql, brand, studio, api, fake, campaignId);
+}
+
+/** Programmation et annulation demandées depuis la conversation. */
+async function checkPublish(
+	sql: Sql,
+	brand: string,
+	studio: Studio,
+	api: ReturnType<typeof postiz>,
+	fake: Awaited<ReturnType<typeof fakePostiz>>,
+	campaignId: string,
+) {
+	const posts = (await studio.get(campaignId)).topics.flatMap((t) => t.posts);
+	const cancel = () =>
+		unschedule(studio, api, {
+			campaignId,
+			postIds: posts.map((p) => p.postId),
+		});
+	const request = (scheduledAt: string, hash?: string) => ({
+		campaignId,
+		items: posts.map((p) => ({
+			postId: p.postId,
+			contentHash: hash ?? p.contentHash,
+			scheduledAt,
+		})),
+	});
+	const run = (input: ReturnType<typeof request>, now?: number) =>
+		publish(sql, brand, randomUUID(), studio, api, input, now);
+	const states = () => fake.state.posts.map((p) => p.state);
+	const refused = { code: "PUBLISH_REFUSED" };
+	// Déjà programmée à une autre date.
+	await expect(run(request("2099-01-21T18:00"))).rejects.toMatchObject(refused);
+	expect(await cancel()).toMatchObject([
+		{ status: "draft", errorCode: null },
+		{ status: "draft", errorCode: null },
+	]);
+	expect(states()).toEqual(["DRAFT", "DRAFT"]);
+	await expect(cancel()).rejects.toMatchObject(refused);
+	await expect(run(request("2099-01-20T18:00", "autre"))).rejects.toMatchObject(
+		refused,
+	);
+	await expect(
+		run(request("2099-01-20T18:00"), Date.parse("2099-01-20T17:30:00+01:00")),
+	).rejects.toMatchObject(refused);
+	expect(states()).toEqual(["DRAFT", "DRAFT"]);
+	// Le créneau annulé peut être redemandé : il part vraiment.
+	const ids = fake.state.posts.map((p) => p.id);
+	expect(await run(request("2099-01-20T18:00"))).toMatchObject([
+		{ status: "scheduled" },
+		{ status: "scheduled" },
+	]);
+	expect(states()).toEqual(["QUEUE", "QUEUE"]);
+	expect(fake.state.posts.map((p) => p.id)).toEqual(ids);
+	const sent = fake.state.created.length;
+	await run(request("2099-01-20T18:00"));
+	expect(fake.state.created).toHaveLength(sent);
+	// Annulée à la main dans Postiz puis relue : la même date reste possible.
+	for (const post of fake.state.posts) post.state = "DRAFT";
+	for (const d of (await studio.get(campaignId)).deliveries)
+		if (d.status === "scheduled")
+			await studio.deliveries.reconcile(d.deliveryId, api);
+	expect(await run(request("2099-01-20T18:00"))).toMatchObject([
+		{ status: "scheduled" },
+		{ status: "scheduled" },
+	]);
+	expect(states()).toEqual(["QUEUE", "QUEUE"]);
 }

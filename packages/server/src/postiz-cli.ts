@@ -3,7 +3,7 @@ import { z } from "zod";
 import { id } from "../../contracts/src/index.js";
 import { connect } from "./config.js";
 import { Failure } from "./db.js";
-import { account, bindAccount, send, sendable } from "./drafts.js";
+import { account, bindAccount, send, sendable, slot } from "./drafts.js";
 import { postiz } from "./postiz.js";
 
 async function confirm(question: string, word: string) {
@@ -73,15 +73,22 @@ async function main() {
 			);
 		} else {
 			const campaignId = id.parse(first);
-			const slots =
-				action === "schedule" ? process.argv.slice(4) : (null as null);
+			const slots = action === "schedule" ? process.argv.slice(4) : null;
+			const { topics } = await studio.get(campaignId);
+			if (slots && slots.length !== topics.length)
+				throw new Failure(
+					409,
+					"INVALID_INPUT",
+					`Indiquez un créneau par sujet : la campagne en compte ${topics.length}`,
+				);
+			const times = slots?.map((value) => slot(value));
 			const { ready, skipped } = await sendable(
 				sql,
 				env.BRAND_ID,
 				studio,
 				api,
 				campaignId,
-				slots,
+				times ? (_post, topic) => times[topic] ?? null : null,
 			);
 			for (const item of skipped)
 				console.log(`Écartée (${item.network}) : ${item.reason}.`);
