@@ -94,7 +94,7 @@ export function catalog(studio: Studio, remote?: { brandId: string }) {
 		"campaign_generate",
 		{
 			description:
-				"Lance rédaction puis image. La tâche image rend renderId, visuel final avec ses textes, à relire avec visual_preview puis à passer à campaign_prepare sans visual_compose.",
+				"Lance rédaction puis image. La tâche image rend renderId, visuel final avec ses textes, à relire avec visual_preview puis à passer à campaign_prepare sans visual_compose. referenceIds vide : les références par défaut de la marque sont utilisées.",
 			inputSchema: generate,
 		},
 		(v) => call(() => studio.jobs.generate(v)),

@@ -61,6 +61,7 @@ export function service(
 	brandId: string,
 	principal: string,
 	root?: string,
+	defaultReferences: string[] = [],
 ) {
 	const storage = media(sql, brandId, principal, root);
 	const deliveryService = deliveries(sql, brandId, principal, storage);
@@ -70,7 +71,7 @@ export function service(
 		deliveries: deliveryService,
 		media: storage,
 		compose: portraits(sql, brandId, principal, storage),
-		jobs: queue(sql, brandId, principal, storage),
+		jobs: queue(sql, brandId, principal, storage, defaultReferences),
 		async brand(requested: string) {
 			if (requested !== brandId) missing();
 			const [brand] =

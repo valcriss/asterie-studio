@@ -50,7 +50,7 @@ Le prototype inclut aussi asset_import, visual_preview et references_list. Voir 
 
 ## Génération simulée et secours
 
-campaign_generate accepte campaignId, requestId, topicCount de 1 à 3 et referenceIds de 0 à 3 références validées distinctes. La réponse contient jobIds et dependencies. generation_status reçoit jobId et fournit état, tentative, moteur suspendu éventuel, préalable, erreur et résultat. Quand la rédaction fournit visual, le résultat image contient aussi renderId : visuel final avec ses textes, à relire puis préparer sans visual_compose ([D24](decisions.md)).
+campaign_generate accepte campaignId, requestId, topicCount de 1 à 3 et referenceIds de 0 à 3 références validées distinctes. La réponse contient jobIds et dependencies. generation_status reçoit jobId et fournit état, tentative, moteur suspendu éventuel, préalable, erreur et résultat. Quand la rédaction fournit visual, le résultat image contient aussi renderId : visuel final avec ses textes, à relire puis préparer sans visual_compose ([D24](decisions.md)). Avec referenceIds vide, les références par défaut configurées sur le serveur sont utilisées.
 
 generation_import reçoit jobId, requestId et result. Pour le texte, fournir scenario, facebook et instagram dans result. Pour l’image, fournir assetId d’un média source déjà importé dans la marque. La rédaction doit être terminée. Seules les tâches en attente, bloquées ou échouées acceptent cet import. Après résolution d’un incident, engine_resume reçoit kind (text ou image) et requestId. Les tâches déjà remplacées manuellement sont conservées. Aucun de ces outils ne donne un accord de programmation.
 

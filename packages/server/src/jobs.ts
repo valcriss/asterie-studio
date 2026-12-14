@@ -28,6 +28,7 @@ export function queue(
 	brand: string,
 	actor: string,
 	storage: ReturnType<typeof media>,
+	defaultReferences: string[] = [],
 ) {
 	async function once<T extends object>(
 		op: string,
@@ -82,7 +83,10 @@ export function queue(
 	}
 	return {
 		generate(input: z.infer<typeof generate>) {
-			const { campaignId, topicCount, requestId, referenceIds } = input;
+			const { campaignId, topicCount, requestId } = input;
+			const referenceIds = input.referenceIds.length
+				? input.referenceIds
+				: defaultReferences;
 			return once("campaign_generate", requestId, input, async (tx) => {
 				const [campaign] =
 					await tx`select brief,brand_version_id as "versionId",charter from campaigns c join brand_versions v on c.brand_version_id=v.id where c.id=${campaignId} and c.brand_id=${brand}`;

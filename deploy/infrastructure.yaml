@@ -65,6 +65,7 @@ services:
       MCP_CLIENT_ID: "${MCP_CLIENT_ID:?Client OAuth requis}"
       MCP_SUBJECT: "${MCP_SUBJECT:?Sujet OAuth requis}"
       STUDIO_BOOTSTRAP: simulation
+      DEFAULT_REFERENCE_IDS: "${DEFAULT_REFERENCE_IDS:-}"
   text-api:
     <<: *api
     image: "${STUDIO_IMAGE}"

@@ -166,7 +166,12 @@ export async function checkJobs(
 		}
 		for (const jobId of batch.jobIds)
 			expect((await jobs.status(jobId)).state).toBe("succeeded");
-		await checkFullVisual(studio, brand, token);
+		await checkFullVisual(
+			service(sql, brand, randomUUID(), root, [referenceId]),
+			brand,
+			token,
+			referenceId,
+		);
 		await checkPosts(
 			sql,
 			brand,
@@ -188,6 +193,7 @@ async function checkFullVisual(
 	studio: ReturnType<typeof service>,
 	brand: string,
 	token: string,
+	defaultReference: string,
 ) {
 	const { jobs } = studio;
 	const { destinations } = await studio.brand(brand);
@@ -218,6 +224,7 @@ async function checkFullVisual(
 		});
 		const task = await jobs.claim("image", randomUUID(), token);
 		if (task?.jobId !== drawing) throw Error("Illustration absente");
+		expect(task.input.referenceIds).toEqual([defaultReference]);
 		const bytes = await sharp({
 			create: { width, height, channels: 3, background: "#00875f" },
 		})
