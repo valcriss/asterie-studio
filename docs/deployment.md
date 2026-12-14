@@ -48,6 +48,8 @@ La révision 18, déployée le 14 décembre 2026, met le serveur et les deux wor
 
 `DEFAULT_REFERENCE_IDS` (studio-mcp, facultative) contient jusqu’à trois `assetId` de références approuvées, séparés par des virgules. Ils sont joints quand `campaign_generate` reçoit `referenceIds` vide. Une référence rejetée ou inconnue dans cette liste fait refuser la génération.
 
+La révision 21, déployée le 14 décembre 2026, met le serveur sur l’image du commit `fbb3e70` et renseigne les trois références par défaut ; les workers restent sur `8993f97`.
+
 ## Publication d’une version
 
 Pousser un tag de version, par exemple `1.2.3`, `v1.2.3` ou `1.2.3-rc.1`, sur le commit validé. Les métadonnées SemVer avec + sont exclues. Le workflow images.yml rejoue les contrôles de la CI, y compris PostgreSQL, la stack simulée et la restauration, avant connexion au registre. Il publie les images Linux AMD64 asterie-studio et asterie-ops sous ghcr.io/valcriss, chacune avec le SHA complet et le tag Git exact. Le lancement manuel sur main conserve uniquement le SHA. Aucun alias latest ni déploiement automatique. Le label OCI org.opencontainers.image.source du Dockerfile lie les deux images au dépôt.
