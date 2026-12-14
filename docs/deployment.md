@@ -60,6 +60,8 @@ Depuis le 14 décembre 2026, `social.asterie.eu` est protégé par Authentik (ap
 
 Retour arrière : l’image précédente refuse de démarrer sur le schéma 008. Retirer la clé désactive les brouillons sans changer d’image.
 
+La révision 23, déployée le 14 décembre 2026, met le serveur sur l’image du commit `1d32295`, avec la migration 008 et le réseau `social_edge` sur studio-mcp. `POSTIZ_API_KEY` reste à renseigner.
+
 ## Publication d’une version
 
 Pousser un tag de version, par exemple `1.2.3`, `v1.2.3` ou `1.2.3-rc.1`, sur le commit validé. Les métadonnées SemVer avec + sont exclues. Le workflow images.yml rejoue les contrôles de la CI, y compris PostgreSQL, la stack simulée et la restauration, avant connexion au registre. Il publie les images Linux AMD64 asterie-studio et asterie-ops sous ghcr.io/valcriss, chacune avec le SHA complet et le tag Git exact. Le lancement manuel sur main conserve uniquement le SHA. Aucun alias latest ni déploiement automatique. Le label OCI org.opencontainers.image.source du Dockerfile lie les deux images au dépôt.
