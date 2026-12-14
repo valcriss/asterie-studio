@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import type { Payload } from "../packages/contracts/src/schedule.js";
+import { slot } from "../packages/server/src/drafts.js";
 import { postiz, toHtml, toText } from "../packages/server/src/postiz.js";
 import { fakePostiz } from "./postiz.js";
 
@@ -37,7 +38,7 @@ test("connecteur Postiz : brouillon seul, refus et réponse perdue", async () =>
 		await api.upload(Buffer.from("png"), data.media[0] ?? "");
 		await expect(
 			api.submit("id", { ...data, mode: "schedule" }),
-		).rejects.toThrow("Brouillons uniquement");
+		).rejects.toThrow("Créneau incohérent");
 		expect(fake.state.created).toHaveLength(0);
 		expect(await api.submit("id", data)).toMatchObject({
 			id: "post-1",
@@ -71,6 +72,42 @@ test("connecteur Postiz : brouillon seul, refus et réponse perdue", async () =>
 		await expect(postiz(fake.url, "mauvaise").channels()).rejects.toThrow(
 			"401",
 		);
+	} finally {
+		await fake.close();
+	}
+});
+
+test("créneaux de Paris : été, hiver, heure absente ou double", () => {
+	const now = Date.parse("2026-12-01T00:00:00Z");
+	expect(slot("2027-01-13T18:00", now)).toBe("2027-01-13T18:00:00+01:00");
+	expect(slot("2027-07-13T18:00", now)).toBe("2027-07-13T18:00:00+02:00");
+	// Passage à l'heure d'été : 02:30 n'existe pas. À l'automne elle existe deux fois.
+	expect(() => slot("2027-03-28T02:30", now)).toThrow("refusé");
+	expect(() => slot("2027-10-31T02:30", now)).toThrow("refusé");
+	expect(slot("2027-10-31T02:30+01:00", now)).toBe("2027-10-31T02:30:00+01:00");
+	expect(() => slot("2026-11-30T18:00", now)).toThrow("refusé");
+	expect(() => slot("demain 18h", now)).toThrow("refusé");
+});
+
+test("programmation : met à jour le brouillon et relit la date", async () => {
+	const fake = await fakePostiz();
+	const api = postiz(fake.url, "cle-de-test");
+	const timed: Payload = {
+		...data,
+		mode: "schedule",
+		instant: "2027-01-13T17:00:00.000Z",
+	};
+	try {
+		await api.upload(Buffer.from("png"), data.media[0] ?? "");
+		await api.submit("id", data);
+		const result = await api.submit("id", timed, "post-1");
+		expect(result).toMatchObject({ id: "post-1", state: "scheduled" });
+		expect(result?.payload).toEqual(timed);
+		expect(fake.state.posts).toHaveLength(1);
+		const [remote] = fake.state.posts;
+		if (remote) remote.publishDate = "2027-01-14T17:00:00.000Z";
+		const [moved] = await api.find("id", timed, "post-1");
+		expect(moved?.payload.instant).toBe("2027-01-14T17:00:00.000Z");
 	} finally {
 		await fake.close();
 	}

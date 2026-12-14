@@ -3,17 +3,14 @@ import Fastify from "fastify";
 import type { Sql } from "postgres";
 import { expect } from "vitest";
 import type { Studio } from "../packages/server/src/db.js";
-import {
-	bindAccount,
-	createDrafts,
-	draftable,
-} from "../packages/server/src/drafts.js";
+import { bindAccount, send, sendable } from "../packages/server/src/drafts.js";
 import { postiz } from "../packages/server/src/postiz.js";
 
 type Stored = {
 	id: string;
 	content: string;
 	state: string;
+	publishDate: string;
 	integration: { id: string };
 };
 
@@ -62,20 +59,24 @@ export async function fakePostiz() {
 		if (state.mode === "reject") return reply.code(400).send({});
 		const body = req.body as {
 			type: string;
+			date: string;
 			posts: {
 				integration: { id: string };
-				value: { content: string }[];
+				value: { id?: string; content: string }[];
 			}[];
 		};
 		state.created.push(body);
 		const [post] = body.posts;
+		const previous = state.posts.find((p) => p.id === post?.value[0]?.id);
 		const stored = {
-			id: `post-${state.created.length}`,
+			id: previous?.id ?? `post-${state.created.length}`,
 			content: post?.value[0]?.content ?? "",
 			state: body.type === "draft" ? "DRAFT" : "QUEUE",
+			publishDate: body.date,
 			integration: { id: post?.integration.id ?? "" },
 		};
-		state.posts.push(stored);
+		if (previous) Object.assign(previous, stored);
+		else state.posts.push(stored);
 		if (state.mode === "lost") return reply.code(504).send({});
 		return reply
 			.code(201)
@@ -115,9 +116,9 @@ export async function checkPostiz(
 			}),
 		).rejects.toMatchObject({ code: "DESTINATION_UNVERIFIED" });
 		// Avant liaison, rien n'est envoyable.
-		expect(
-			(await draftable(sql, brand, studio, api, campaignId)).ready,
-		).toEqual([]);
+		expect((await sendable(sql, brand, studio, api, campaignId)).ready).toEqual(
+			[],
+		);
 		// Les comptes liés reprennent les identités déjà figées dans les publications.
 		fake.state.channels = before.map((d) => ({
 			id: d.network === "facebook" ? "fb-1" : "ig-1",
@@ -133,13 +134,13 @@ export async function checkPostiz(
 			});
 			await sql`update destinations set account_id=${d.account_id} where brand_id=${brand} and network=${d.network}`;
 		}
-		const { ready } = await draftable(sql, brand, studio, api, campaignId);
+		const { ready } = await sendable(sql, brand, studio, api, campaignId);
 		expect(ready.map((p) => p.destination.network).sort()).toEqual([
 			"facebook",
 			"instagram",
 		]);
 		expect(fake.state.created).toHaveLength(0);
-		const results = await createDrafts(studio, api, campaignId, ready);
+		const results = await send(studio, api, campaignId, ready);
 		expect(results).toMatchObject([
 			{ status: "draft", errorCode: null },
 			{ status: "draft", errorCode: null },
@@ -150,13 +151,16 @@ export async function checkPostiz(
 		);
 		expect(deliveries).toHaveLength(2);
 		// Une seconde commande ne crée pas de doublon.
-		expect(
-			(await draftable(sql, brand, studio, api, campaignId)).ready,
-		).toEqual([]);
-		const [first] = deliveries;
+		expect((await sendable(sql, brand, studio, api, campaignId)).ready).toEqual(
+			[],
+		);
+		await checkSchedule(sql, brand, studio, api, fake, campaignId);
+		const [first] = (await studio.get(campaignId)).deliveries.filter(
+			(d) => d.status === "scheduled",
+		);
 		const deliveryId = first?.deliveryId ?? "";
 		expect(await studio.deliveries.reconcile(deliveryId, api)).toMatchObject({
-			status: "draft",
+			status: "scheduled",
 		});
 		const remote = fake.state.posts.find((p) => p.id === first?.remoteId);
 		if (remote) remote.content = "<p>Texte modifié dans Postiz</p>";
@@ -168,4 +172,49 @@ export async function checkPostiz(
 			await sql`update destinations set postiz_integration_id=${d.postiz_integration_id},account_id=${d.account_id},display_name=${d.display_name} where brand_id=${brand} and network=${d.network}`;
 		await fake.close();
 	}
+}
+
+/** Programme les brouillons existants : mêmes publications distantes, sans doublon. */
+async function checkSchedule(
+	sql: Sql,
+	brand: string,
+	studio: Studio,
+	api: ReturnType<typeof postiz>,
+	fake: Awaited<ReturnType<typeof fakePostiz>>,
+	campaignId: string,
+) {
+	const slots = ["2099-01-13T18:00"];
+	const plan = () => sendable(sql, brand, studio, api, campaignId, slots);
+	await expect(
+		sendable(sql, brand, studio, api, campaignId, []),
+	).rejects.toMatchObject({ code: "INVALID_INPUT" });
+	const [facebook, instagram] = fake.state.posts;
+	if (!facebook || !instagram) throw Error("Brouillons absents");
+	// Programmée à la main dans Postiz : Studio n'y touche pas.
+	instagram.state = "QUEUE";
+	let prepared = await plan();
+	expect(prepared.ready).toMatchObject([
+		{ replaces: true, scheduledAt: "2099-01-13T18:00:00+01:00" },
+	]);
+	expect(prepared.skipped).toHaveLength(1);
+	// Refus démontré : le brouillon reste un brouillon.
+	fake.state.mode = "reject";
+	expect(await send(studio, api, campaignId, prepared.ready)).toMatchObject([
+		{ status: "failed", errorCode: "REMOTE_REJECTED" },
+	]);
+	fake.state.mode = "ok";
+	instagram.state = "DRAFT";
+	// Brouillon supprimé dans Postiz : une nouvelle publication est créée.
+	fake.state.posts.splice(fake.state.posts.indexOf(instagram), 1);
+	prepared = await plan();
+	expect(prepared.ready.map((p) => p.replaces).sort()).toEqual([false, true]);
+	const results = await send(studio, api, campaignId, prepared.ready);
+	expect(results).toMatchObject([
+		{ status: "scheduled", errorCode: null },
+		{ status: "scheduled", errorCode: null },
+	]);
+	expect(fake.state.posts).toHaveLength(2);
+	expect(fake.state.posts.map((p) => p.state)).toEqual(["QUEUE", "QUEUE"]);
+	expect(facebook.publishDate).toBe("2099-01-13T17:00:00.000Z");
+	expect((await plan()).ready).toEqual([]);
 }

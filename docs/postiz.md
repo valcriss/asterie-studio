@@ -42,9 +42,9 @@ Le serveur démarre une doublure HTTP sur un port aléatoire de la boucle locale
 
 La confirmation locale porte sur une demande immuable. Chaque ligne est revérifiée avant création. Une intention pending interrompue peut être classée en échec avant création lors du rapprochement. Une ligne submitting ou uncertain sans correspondance unique reste incertaine. Un écart donne diverged et une annulation distante donne cancelled. La vérification est manuelle, sans écriture de correction dans le calendrier. Les changements à distance et les refus sont injectés en test. Conversion d’un brouillon, annulation depuis Studio, publication automatique et connexion réelle ne sont pas implémentées.
 
-## Connecteur réel, brouillons Facebook et Instagram (D25, D26)
+## Connecteur réel Facebook et Instagram (D25 à D27)
 
-Studio appelle l’API publique de Postiz (`/api/public/v1`) par le réseau `social_edge`. Il ne crée que des brouillons (`type: draft`), pour lesquels Postiz 2.26.4 ne lance aucune tâche de diffusion (lu dans son code). La commande s’exécute dans le conteneur studio-mcp :
+Studio appelle l’API publique de Postiz (`/api/public/v1`) par le réseau `social_edge`. Il crée des brouillons (`type: draft`), pour lesquels Postiz 2.26.4 ne lance aucune tâche de diffusion (lu dans son code), et des programmations (`type: schedule`). La commande s’exécute dans le conteneur studio-mcp :
 
 | Commande | Effet |
 | --- | --- |
@@ -52,6 +52,7 @@ Studio appelle l’API publique de Postiz (`/api/public/v1`) par le réseau `soc
 | `page <intégration> <identifiant de Page>` | Remplace la destination Facebook fictive après le mot RELIER |
 | `instagram <intégration> <identifiant du compte>` | Remplace la destination Instagram fictive après le mot RELIER |
 | `draft <campagne>` | Affiche les publications prêtes, puis les approuve et crée les brouillons après le mot BROUILLON |
+| `schedule <campagne> <créneau>…` | Un créneau par sujet, commun aux deux réseaux. Affiche comptes, dates et textes, puis programme après le mot PROGRAMMER |
 | `check <envoi>` | Relit l’état distant sans corriger Postiz |
 
 ```powershell
@@ -59,3 +60,9 @@ ssh -t monserveur docker exec -it asterie-studio-studio-mcp-1 node dist/packages
 ```
 
 Les publications préparées avant la liaison de la Page gardent l’ancienne destination fictive : préparer une nouvelle campagne. Un réseau dont la destination n’est pas reliée est écarté avec son motif. Les publications Instagram partent avec `post_type: post`. Un brouillon modifié dans Postiz est signalé `diverged`. Facebook va chercher les images par leur adresse : les fichiers `.png` et `.jpg` de `/uploads` sont lisibles sans authentification.
+
+### Programmation
+
+Un créneau est une heure de Paris, par exemple `2027-01-13T18:00`, à au moins cinq minutes de l’instant présent. Une heure qui existe deux fois demande son décalage (`+01:00` ou `+02:00`), une heure absente est refusée.
+
+Un brouillon encore intact est mis à jour sous le même identifiant avec sa nouvelle date. Changer seulement son statut le publierait aussitôt, sa date étant passée. Un brouillon supprimé dans Postiz est recréé. Une publication déjà programmée ou modifiée dans Postiz est écartée. Déplacer ou annuler une programmation se fait dans Postiz ; `check` signale alors l’écart.

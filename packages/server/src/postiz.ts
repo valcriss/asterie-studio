@@ -18,6 +18,7 @@ const listed = z.object({
 			id: z.string().min(1),
 			content: z.string(),
 			state: z.string(),
+			publishDate: z.string(),
 			integration: z.object({ id: z.string() }),
 		}),
 	),
@@ -64,7 +65,7 @@ const comparable = (text: string) =>
 	text.replaceAll("\r\n", "\n").replaceAll(" ", " ").trim();
 
 /**
- * Connecteur de l'API publique Postiz, limité aux brouillons Facebook et Instagram.
+ * Connecteur de l'API publique Postiz pour les brouillons et programmations Facebook et Instagram.
  * La liste distante ne rend pas les médias : ils ne sont pas revérifiés après envoi.
  */
 export function postiz(url: string, key: string, clock = Date.now) {
@@ -96,8 +97,8 @@ export function postiz(url: string, key: string, clock = Date.now) {
 		remoteId: string | null,
 	): Promise<RemotePost[]> {
 		const range = new URLSearchParams({
-			startDate: new Date(clock() - 60 * day).toISOString(),
-			endDate: new Date(clock() + 365 * day).toISOString(),
+			startDate: new Date(clock() - 365 * day).toISOString(),
+			endDate: new Date(clock() + 730 * day).toISOString(),
 		});
 		const { posts } = listed.parse(
 			await read(await request(`/posts?${range}`)),
@@ -111,13 +112,21 @@ export function postiz(url: string, key: string, clock = Date.now) {
 			)
 			.map((post) => {
 				const caption = toText(post.content);
+				const moved =
+					data.instant !== null &&
+					Date.parse(post.publishDate) !== Date.parse(data.instant);
 				return {
 					id: post.id,
 					state: states[post.state] ?? "scheduled",
-					payload:
-						comparable(caption) === comparable(data.caption)
-							? data
-							: { ...data, caption },
+					payload: {
+						...data,
+						...(comparable(caption) === comparable(data.caption)
+							? {}
+							: { caption }),
+						...(moved
+							? { instant: new Date(post.publishDate).toISOString() }
+							: {}),
+					},
 				};
 			});
 	}
@@ -152,22 +161,30 @@ export function postiz(url: string, key: string, clock = Date.now) {
 				uploaded.parse(await read(await request("/upload", form))),
 			);
 		},
-		async submit(deliveryId: string, data: Payload) {
-			if (data.mode !== "draft") throw Error("Brouillons uniquement");
+		async submit(deliveryId: string, data: Payload, remoteId?: string | null) {
+			if ((data.mode === "schedule") !== (data.instant !== null))
+				throw Error("Créneau incohérent");
 			const image = data.media.map((hash) => {
 				const file = media.get(hash);
 				if (!file) throw Error("Média non déposé");
 				return { id: file.id, path: file.path };
 			});
 			const response = await request("/posts", {
-				type: "draft",
+				type: data.mode,
 				shortLink: false,
-				date: new Date(clock()).toISOString(),
+				date: data.instant ?? new Date(clock()).toISOString(),
 				tags: [],
 				posts: [
 					{
 						integration: { id: data.integrationId },
-						value: [{ content: toHtml(data.caption), image }],
+						value: [
+							{
+								// Changer le seul statut publierait aussitôt le brouillon.
+								...(remoteId ? { id: remoteId } : {}),
+								content: toHtml(data.caption),
+								image,
+							},
+						],
 						settings: networks[data.destination.network].settings,
 					},
 				],
@@ -178,7 +195,7 @@ export function postiz(url: string, key: string, clock = Date.now) {
 			if (!result || result.integration !== data.integrationId)
 				throw Error("Réponse incertaine");
 			const [post] = await find(deliveryId, data, result.postId);
-			if (!post) throw Error("Brouillon non relu");
+			if (!post) throw Error("Publication non relue");
 			return post;
 		},
 	} satisfies Calendar & Record<string, unknown>;

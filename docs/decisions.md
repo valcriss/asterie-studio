@@ -80,3 +80,7 @@ Brancher le Postiz réel pour des brouillons de la Page Facebook uniquement. L�
 ## D26 — 14 décembre 2026
 
 Étendre D25 à Instagram après la connexion du compte par le titulaire. Mêmes règles : liaison explicite par commande interactive, brouillons seuls, accord unique pour les publications affichées, résultat rendu par destination. Cela remplace la limite « Page Facebook uniquement » de D25. Preuves dans tests/postiz.ts et tests/postiz.test.ts.
+
+## D27 — 14 décembre 2026
+
+Développer la programmation depuis Studio à la demande du titulaire. Elle reste hors du MCP distant : la commande interactive affiche comptes, créneaux de Paris et textes, et exige le mot PROGRAMMER, qui vaut approbation et instruction de programmation, enregistrées séparément (D03). `PUBLISH_ENABLED=false` continue de s’appliquer au serveur MCP ; il ne concerne pas cette commande, dont la confirmation tapée est la seule autorisation de diffusion. `now` reste exclu. Un envoi garde une seule publication distante quand un brouillon devient une programmation. Preuves dans tests/postiz.ts et tests/postiz.test.ts.

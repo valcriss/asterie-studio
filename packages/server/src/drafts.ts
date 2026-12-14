@@ -3,7 +3,7 @@ import type { Sql } from "postgres";
 import { z } from "zod";
 import { id } from "../../contracts/src/index.js";
 import { Failure, type Studio } from "./db.js";
-import { confirmationHash } from "./deliveries.js";
+import { confirmationHash, parisTime } from "./deliveries.js";
 import { networks, type Postiz } from "./postiz.js";
 
 export const account = z.strictObject({
@@ -37,60 +37,121 @@ export async function bindAccount(
 	return { network, name: channel.name, integrationId, accountId };
 }
 
-/** Sépare les publications envoyables en brouillon de celles écartées, avec le motif. */
-export async function draftable(
+type Post = Awaited<
+	ReturnType<Studio["get"]>
+>["topics"][number]["posts"][number];
+export type Ready = Post & { scheduledAt: string | null; replaces: boolean };
+
+const local = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(\+0[12]:00)?$/;
+
+/** Heure de Paris saisie par le titulaire, avec décalage obligatoire si elle est double. */
+export function slot(value: string, now = Date.now()) {
+	const [, time, offset] = local.exec(value) ?? [];
+	const found = (offset ? [offset] : ["+01:00", "+02:00"])
+		.map((zone) => `${time}:00${zone}`)
+		.filter(
+			(text) =>
+				Number.isFinite(Date.parse(text)) && parisTime(new Date(text)) === text,
+		);
+	const [result, double] = found;
+	if (!result || double || Date.parse(result) < now + 5 * 60_000)
+		throw new Failure(
+			409,
+			"INVALID_TIME",
+			`Créneau ${value} refusé : saisissez une heure de Paris future, au format 2027-01-13T18:00, suivie de +01:00 ou +02:00 si elle existe deux fois`,
+		);
+	return result;
+}
+
+/**
+ * Sépare les publications envoyables de celles écartées, avec le motif.
+ * Sans créneaux : nouveaux brouillons. Avec un créneau par sujet : programmation,
+ * y compris des brouillons encore intacts dans Postiz.
+ */
+export async function sendable(
 	sql: Sql,
 	brand: string,
 	studio: Studio,
 	api: Postiz,
 	campaignId: string,
+	slots: string[] | null = null,
 ) {
 	const campaign = await studio.get(id.parse(campaignId));
-	const ready = [];
-	const skipped: { postId: string; network: string; reason: string }[] = [];
-	for (const post of campaign.topics.flatMap((topic) => topic.posts)) {
-		const skip = (reason: string) =>
-			skipped.push({
-				postId: post.postId,
-				network: post.destination.network,
-				reason,
-			});
-		const active = campaign.deliveries.find(
-			(d) =>
-				d.postId === post.postId && !["failed", "cancelled"].includes(d.status),
+	if (slots && slots.length !== campaign.topics.length)
+		throw new Failure(
+			409,
+			"INVALID_INPUT",
+			`Indiquez un créneau par sujet : la campagne en compte ${campaign.topics.length}`,
 		);
-		if (active) {
-			skip(`envoi existant à l’état ${active.status}`);
-			continue;
-		}
-		const [destination] =
-			await sql`select postiz_integration_id as "integrationId",account_id as "accountId" from destinations where brand_id=${brand} and id=${post.destination.destinationId} and enabled`;
-		if (
-			!destination ||
-			destination.accountId !== post.destination.accountId ||
-			!(await api.matches({
-				mode: "draft",
-				integrationId: destination.integrationId,
+	const ready: Ready[] = [];
+	const skipped: { postId: string; network: string; reason: string }[] = [];
+	for (const [index, topic] of campaign.topics.entries())
+		for (const post of topic.posts) {
+			const skip = (reason: string) =>
+				skipped.push({
+					postId: post.postId,
+					network: post.destination.network,
+					reason,
+				});
+			const active = campaign.deliveries.find(
+				(d) =>
+					d.postId === post.postId &&
+					!["failed", "cancelled"].includes(d.status),
+			);
+			const convertible =
+				slots && active?.status === "draft" && !active.simulation;
+			if (active && !convertible) {
+				skip(`envoi existant à l’état ${active.status}`);
+				continue;
+			}
+			const [destination] =
+				await sql`select postiz_integration_id as "integrationId",account_id as "accountId" from destinations where brand_id=${brand} and id=${post.destination.destinationId} and enabled`;
+			const data = {
+				mode: "draft" as const,
+				integrationId: String(destination?.integrationId),
 				destination: post.destination,
 				caption: post.caption,
 				media: [],
 				instant: null,
-			}))
-		) {
-			skip("destination non reliée à un compte vérifié dans Postiz");
-			continue;
+			};
+			if (
+				destination?.accountId !== post.destination.accountId ||
+				!(await api.matches(data))
+			) {
+				skip("destination non reliée à un compte vérifié dans Postiz");
+				continue;
+			}
+			let replaces = false;
+			if (active) {
+				const [remote] = await api.find(
+					active.deliveryId,
+					data,
+					active.remoteId,
+				);
+				if (!remote) await studio.deliveries.release(active.deliveryId);
+				else if (
+					remote.state !== "draft" ||
+					remote.payload.caption !== post.caption
+				) {
+					skip("publication déjà programmée ou modifiée dans Postiz");
+					continue;
+				} else replaces = true;
+			}
+			ready.push({
+				...post,
+				scheduledAt: slots ? slot(slots[index] ?? "") : null,
+				replaces,
+			});
 		}
-		ready.push(post);
-	}
 	return { ready, skipped };
 }
 
 /** À n'appeler qu'après l'accord explicite du titulaire sur les publications affichées. */
-export async function createDrafts(
+export async function send(
 	studio: Studio,
 	api: Postiz,
 	campaignId: string,
-	posts: Awaited<ReturnType<typeof draftable>>["ready"],
+	posts: Ready[],
 ) {
 	const items = [];
 	for (const post of posts) {
@@ -108,11 +169,17 @@ export async function createDrafts(
 			postId: post.postId,
 			expectedVersion: post.version,
 			approvalId,
+			...(post.scheduledAt
+				? {
+						scheduledAt: post.scheduledAt,
+						timezone: "Europe/Paris" as const,
+					}
+				: {}),
 		});
 	}
 	const plan = await studio.deliveries.propose(
 		{ campaignId, requestId: randomUUID(), items },
-		"draft",
+		posts.some((post) => post.scheduledAt) ? "schedule" : "draft",
 		false,
 	);
 	return studio.deliveries.confirm(

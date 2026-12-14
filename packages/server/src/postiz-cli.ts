@@ -3,7 +3,7 @@ import { z } from "zod";
 import { id } from "../../contracts/src/index.js";
 import { connect } from "./config.js";
 import { Failure } from "./db.js";
-import { account, bindAccount, createDrafts, draftable } from "./drafts.js";
+import { account, bindAccount, send, sendable } from "./drafts.js";
 import { postiz } from "./postiz.js";
 
 async function confirm(question: string, word: string) {
@@ -32,7 +32,9 @@ async function main() {
 		console.log(JSON.stringify(await api.channels(), null, 2));
 		return;
 	}
-	if (!["page", "instagram", "draft", "check"].includes(action ?? ""))
+	if (
+		!["page", "instagram", "draft", "schedule", "check"].includes(action ?? "")
+	)
 		throw Error();
 	if (action !== "check" && (!process.stdin.isTTY || !process.stdout.isTTY))
 		throw Error("Terminal interactif requis");
@@ -71,12 +73,15 @@ async function main() {
 			);
 		} else {
 			const campaignId = id.parse(first);
-			const { ready, skipped } = await draftable(
+			const slots =
+				action === "schedule" ? process.argv.slice(4) : (null as null);
+			const { ready, skipped } = await sendable(
 				sql,
 				env.BRAND_ID,
 				studio,
 				api,
 				campaignId,
+				slots,
 			);
 			for (const item of skipped)
 				console.log(`Écartée (${item.network}) : ${item.reason}.`);
@@ -86,23 +91,26 @@ async function main() {
 			}
 			for (const post of ready)
 				console.log(
-					`\n--- ${post.destination.network} : ${post.destination.name} (${post.destination.accountId}), version ${post.version}, ${post.assetIds.length} visuel(s)\n${post.caption}`,
+					`\n--- ${post.destination.network} : ${post.destination.name} (${post.destination.accountId}), version ${post.version}, ${post.assetIds.length} visuel(s)${
+						post.scheduledAt
+							? `\nPublication le ${post.scheduledAt.slice(0, 10)} à ${post.scheduledAt.slice(11, 16)}, heure de Paris (${post.scheduledAt.slice(19)})${post.replaces ? ", en remplacement du brouillon" : ""}`
+							: ""
+					}\n${post.caption}`,
 				);
+			const word = slots ? "PROGRAMMER" : "BROUILLON";
 			if (
 				!(await confirm(
-					"\nAprès avoir vérifié chaque visuel dans la conversation, saisissez BROUILLON pour approuver ces contenus et les créer en brouillon dans Postiz, sans date de diffusion. ",
-					"BROUILLON",
+					slots
+						? "\nAprès avoir vérifié chaque visuel, saisissez PROGRAMMER pour approuver ces contenus. Ils seront PUBLIÉS automatiquement aux dates ci-dessus. "
+						: "\nAprès avoir vérifié chaque visuel dans la conversation, saisissez BROUILLON pour approuver ces contenus et les créer en brouillon dans Postiz, sans date de diffusion. ",
+					word,
 				))
 			) {
 				console.log("Aucun accord ni envoi.");
 				return;
 			}
 			console.log(
-				JSON.stringify(
-					await createDrafts(studio, api, campaignId, ready),
-					null,
-					2,
-				),
+				JSON.stringify(await send(studio, api, campaignId, ready), null, 2),
 			);
 		}
 	} finally {
