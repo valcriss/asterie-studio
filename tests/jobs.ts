@@ -166,12 +166,9 @@ export async function checkJobs(
 		}
 		for (const jobId of batch.jobIds)
 			expect((await jobs.status(jobId)).state).toBe("succeeded");
-		await checkFullVisual(
-			service(sql, brand, randomUUID(), root, [referenceId]),
-			brand,
-			token,
-			referenceId,
-		);
+		const fullStudio = service(sql, brand, randomUUID(), root, [referenceId]);
+		const full = await checkFullVisual(fullStudio, brand, token, referenceId);
+		await checkPostiz(sql, brand, fullStudio, full);
 		await checkPosts(
 			sql,
 			brand,
@@ -187,6 +184,7 @@ export async function checkJobs(
 }
 
 import sharp from "sharp";
+import { checkPostiz } from "./postiz.js";
 import { checkPosts } from "./posts.js";
 
 async function checkFullVisual(
@@ -256,4 +254,5 @@ async function checkFullVisual(
 		items: [{ imageJobId: done.jobId, renderId }],
 	});
 	expect(prepared.posts).toHaveLength(2);
+	return campaignId;
 }

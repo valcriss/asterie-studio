@@ -89,6 +89,7 @@ export async function simulator(sql: Sql, brand: string, faults: Faults = {}) {
 		});
 	}
 	return {
+		simulation: true,
 		close: () => app.close(),
 		async matches(data: Payload) {
 			const accounts = z

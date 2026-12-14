@@ -108,7 +108,9 @@ export async function checkPosts(
 		await expect(
 			posts.checkApproval(facebook, randomUUID()),
 		).rejects.toMatchObject({ code: "APPROVAL_REQUIRED" });
-		expect(await sql`select * from approvals`).toHaveLength(0);
+		expect(
+			await sql`select a.* from approvals a join post_versions v on v.id=a.version_id join posts p on p.id=v.post_id where p.campaign_id=${campaignId}`,
+		).toHaveLength(0);
 	} finally {
 		await client.close();
 	}

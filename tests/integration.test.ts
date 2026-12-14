@@ -95,7 +95,7 @@ test("T02 à T05 et T14 — migrations, isolation, reprise MCP, baux et incident
 		await sql.end();
 		sql = open();
 		await migrate(sql);
-		expect(await sql`select * from schema_migrations`).toHaveLength(7);
+		expect(await sql`select * from schema_migrations`).toHaveLength(8);
 		expect(await sql`select * from audit_events`).toHaveLength(1);
 		await expect(
 			service(sql, other, randomUUID()).get(campaignId),

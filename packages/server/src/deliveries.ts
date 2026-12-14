@@ -6,13 +6,13 @@ import { id } from "../../contracts/src/index.js";
 import {
 	delivery,
 	draft,
+	type Payload,
 	payload,
 	type Request,
 	schedule,
 } from "../../contracts/src/schedule.js";
 import { Failure } from "./db.js";
 import type { media } from "./media.js";
-import type { Simulator } from "./simulator.js";
 
 const hash = (value: unknown) =>
 	createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -29,10 +29,27 @@ const line = z.strictObject({
 const plan = z.strictObject({
 	campaignId: id,
 	requestId: id,
-	simulation: z.literal(true),
+	simulation: z.boolean(),
 	items: z.array(line),
 });
 type Line = z.infer<typeof line>;
+export type RemotePost = {
+	id: string;
+	state: "scheduled" | "draft" | "published" | "cancelled";
+	payload: Payload;
+};
+/** Calendrier distant : la doublure locale ou le connecteur Postiz. */
+export type Calendar = {
+	simulation: boolean;
+	matches(data: Payload): Promise<boolean>;
+	upload(bytes: Buffer, sha256: string): Promise<void>;
+	submit(deliveryId: string, data: Payload): Promise<RemotePost | null>;
+	find(
+		deliveryId: string,
+		data: Payload,
+		remoteId: string | null,
+	): Promise<RemotePost[]>;
+};
 function fail(code: string, message: string): never {
 	throw new Failure(409, code, message);
 }
@@ -128,13 +145,17 @@ export function deliveries(
 		if (!row) throw new Failure(404, "NOT_FOUND", "Demande introuvable");
 		return plan.parse(row.plan);
 	}
-	async function propose(input: Request, mode: "draft" | "schedule") {
+	async function propose(
+		input: Request,
+		mode: "draft" | "schedule",
+		simulation = true,
+	) {
 		const request =
 			mode === "schedule" ? schedule.parse(input) : draft.parse(input);
 		const { campaignId, requestId, items } = request;
 		if (new Set(items.map((i) => i.postId)).size !== items.length)
 			fail("INVALID_INPUT", "Publication en double");
-		const digest = hash([mode, request]);
+		const digest = hash([mode, request, ...(simulation ? [] : ["postiz"])]);
 		return sql.begin(async (tx) => {
 			await tx`select pg_advisory_xact_lock(hashtextextended(${brand + requestId},7))`;
 			const [prior] =
@@ -152,14 +173,19 @@ export function deliveries(
 			const result = plan.parse({
 				campaignId,
 				requestId,
-				simulation: true,
+				simulation,
 				items: lines,
 			});
 			await tx`insert into schedule_requests(brand_id,campaign_id,request_id,actor_id,payload_hash,plan) values(${brand},${campaignId},${requestId},${actor},${digest},${tx.json(result)})`;
 			return result;
 		});
 	}
-	async function reserve(requestId: string, campaignId: string, item: Line) {
+	async function reserve(
+		requestId: string,
+		campaignId: string,
+		item: Line,
+		simulation: boolean,
+	) {
 		const key = hash([
 			item.postId,
 			item.versionId,
@@ -193,9 +219,9 @@ export function deliveries(
 			if (!isDeepStrictEqual(current, item))
 				fail("VERSION_CONFLICT", "Demande modifiée");
 			const deliveryId = randomUUID();
-			await tx`insert into deliveries(id,brand_id,post_id,version_id,approval_id,request_id,request_key,scheduled_at,confirmed_by,status) values(${deliveryId},${brand},${item.postId},${item.versionId},${item.approvalId},${requestId},${key},${item.payload.instant},${actor},'pending')`;
+			await tx`insert into deliveries(id,brand_id,post_id,version_id,approval_id,request_id,request_key,scheduled_at,confirmed_by,status,simulation) values(${deliveryId},${brand},${item.postId},${item.versionId},${item.approvalId},${requestId},${key},${item.payload.instant},${actor},'pending',${simulation})`;
 			await tx`insert into delivery_replays values(${brand},${requestId},${item.postId},${deliveryId})`;
-			await tx`insert into audit_events(actor_id,action,entity_id,correlation_id,details) values(${actor},'simulation_confirmed',${deliveryId},${requestId},${tx.json({ key })})`;
+			await tx`insert into audit_events(actor_id,action,entity_id,correlation_id,details) values(${actor},${simulation ? "simulation_confirmed" : "draft_confirmed"},${deliveryId},${requestId},${tx.json({ key })})`;
 			return { fresh: true as const, id: deliveryId };
 		});
 	}
@@ -212,12 +238,12 @@ export function deliveries(
 		return { id: deliveryId, status, remoteId, errorCode };
 	}
 	async function send(
-		api: Simulator,
+		api: Calendar,
 		requestId: string,
 		campaignId: string,
 		item: Line,
 	) {
-		const intent = await reserve(requestId, campaignId, item);
+		const intent = await reserve(requestId, campaignId, item, api.simulation);
 		if (!intent.fresh) return intent;
 		const { id } = intent;
 		let started = false;
@@ -282,11 +308,16 @@ export function deliveries(
 		async confirm(
 			requestId: string,
 			confirmedDigest: string,
-			api: Simulator,
+			api: Calendar,
 			enabled: boolean,
 		) {
 			if (!enabled) fail("DISABLED", "Simulation désactivée");
 			const stored = await load(requestId);
+			if (stored.simulation !== api.simulation)
+				fail(
+					"CONFIRMATION_REQUIRED",
+					"Demande préparée pour un autre calendrier",
+				);
 			if (confirmedDigest !== hash(stored))
 				fail("CONFIRMATION_REQUIRED", "Créneaux et sélection à confirmer");
 			const results = [];
@@ -307,10 +338,12 @@ export function deliveries(
 			}
 			return results;
 		},
-		async reconcile(deliveryId: string, api: Simulator) {
+		async reconcile(deliveryId: string, api: Calendar) {
 			const [row] =
 				await sql`select d.*,s.plan from deliveries d join schedule_requests s using(brand_id,request_id) where d.brand_id=${brand} and d.id=${deliveryId}`;
 			if (!row) throw new Failure(404, "NOT_FOUND", "Envoi introuvable");
+			if (row.simulation !== api.simulation)
+				fail("CONFIRMATION_REQUIRED", "Envoi fait sur un autre calendrier");
 			if (["cancelled", "failed"].includes(row.status))
 				return { status: row.status };
 			const item = plan
@@ -324,7 +357,8 @@ export function deliveries(
 					"INTERRUPTED_BEFORE_SUBMIT",
 					"pending",
 				);
-			const matches = await api.find(deliveryId);
+			if (!item) fail("VERSION_CONFLICT", "Demande incohérente");
+			const matches = await api.find(deliveryId, item.payload, row.remote_id);
 			const result = matches[0];
 			if (
 				!result ||
@@ -339,8 +373,8 @@ export function deliveries(
 					row.status,
 				);
 			const changed =
-				!isDeepStrictEqual(item?.payload, result.payload) ||
-				(item?.payload.mode === "draft"
+				!isDeepStrictEqual(item.payload, result.payload) ||
+				(item.payload.mode === "draft"
 					? result.state !== "draft" && result.state !== "cancelled"
 					: result.state === "draft");
 			return finish(
@@ -357,7 +391,7 @@ export function deliveries(
 		},
 		async list(campaignId: string) {
 			const rows =
-				await sql`select d.id as "deliveryId",d.post_id as "postId",d.version_id as "versionId",d.status,d.scheduled_at as "scheduledAt",d.timezone,d.remote_id as "remoteId",d.error_code as "errorCode",true as simulation from deliveries d join posts p on p.id=d.post_id where d.brand_id=${brand} and p.campaign_id=${campaignId} order by d.confirmed_at`;
+				await sql`select d.id as "deliveryId",d.post_id as "postId",d.version_id as "versionId",d.status,d.scheduled_at as "scheduledAt",d.timezone,d.remote_id as "remoteId",d.error_code as "errorCode",d.simulation from deliveries d join posts p on p.id=d.post_id where d.brand_id=${brand} and p.campaign_id=${campaignId} order by d.confirmed_at`;
 			return rows.map((row) =>
 				delivery.parse({
 					...row,

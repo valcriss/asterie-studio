@@ -41,3 +41,20 @@ Associer explicitement l’intégration Postiz à la Page Facebook de Le Budget.
 Le serveur démarre une doublure HTTP sur un port aléatoire de la boucle locale avec un jeton éphémère. Le protocole est interne au test et ne prétend pas reproduire une version déployée de Postiz. Les comptes fictifs sont initialisés séparément par npm run demo. Vérifier type, nom, identifiant social et intégration avant transfert puis avant création. Le calendrier conserve la légende, les références SHA-256 des PNG transmis dans leur ordre, le compte et l’instant UTC. Aucun fichier supplémentaire n’est conservé côté simulateur.
 
 La confirmation locale porte sur une demande immuable. Chaque ligne est revérifiée avant création. Une intention pending interrompue peut être classée en échec avant création lors du rapprochement. Une ligne submitting ou uncertain sans correspondance unique reste incertaine. Un écart donne diverged et une annulation distante donne cancelled. La vérification est manuelle, sans écriture de correction dans le calendrier. Les changements à distance et les refus sont injectés en test. Conversion d’un brouillon, annulation depuis Studio, publication automatique et connexion réelle ne sont pas implémentées.
+
+## Connecteur réel, brouillons Facebook (D25)
+
+Studio appelle l’API publique de Postiz (`/api/public/v1`) par le réseau `social_edge`. Il ne crée que des brouillons (`type: draft`), pour lesquels Postiz 2.26.4 ne lance aucune tâche de diffusion (lu dans son code). La commande s’exécute dans le conteneur studio-mcp :
+
+| Commande | Effet |
+| --- | --- |
+| `channels` | Liste les intégrations Postiz, sans écriture |
+| `page <intégration> <identifiant de Page>` | Remplace la destination Facebook fictive après le mot RELIER |
+| `draft <campagne>` | Affiche les publications Facebook prêtes, puis les approuve et crée les brouillons après le mot BROUILLON |
+| `check <envoi>` | Relit l’état distant sans corriger Postiz |
+
+```powershell
+ssh -t monserveur docker exec -it asterie-studio-studio-mcp-1 node dist/packages/server/src/postiz-cli.js channels
+```
+
+Les publications préparées avant la liaison de la Page gardent l’ancienne destination fictive : préparer une nouvelle campagne. Instagram est écarté tant que son compte n’est pas connecté. Un brouillon modifié dans Postiz est signalé `diverged`. Avant toute programmation, `/uploads` devra être lisible sans authentification : Facebook va chercher les images par leur adresse.

@@ -16,6 +16,7 @@ const files = [
 	"005_portraits.sql",
 	"006_posts.sql",
 	"007_deliveries.sql",
+	"008_postiz.sql",
 ];
 const hash = (value: string) =>
 	createHash("sha256").update(value).digest("hex");

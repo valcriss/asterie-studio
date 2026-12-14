@@ -8,6 +8,7 @@ import { join } from "node:path";
 const secrets = await mkdtemp(join(tmpdir(), "studio-stack-"));
 const project = `studio_test_${randomBytes(8).toString("hex")}`;
 const edge = `${project}_edge`;
+const social = `${project}_social`;
 const env = {
 	...process.env,
 	STUDIO_IMAGE: "asterie-studio:local",
@@ -15,6 +16,7 @@ const env = {
 	TEXT_WORKER_IMAGE: "asterie-studio:local",
 	IMAGE_WORKER_IMAGE: "asterie-studio:local",
 	STUDIO_EDGE: edge,
+	STUDIO_SOCIAL: social,
 	STUDIO_SECRETS_DIR: secrets,
 	BRAND_ID: randomUUID(),
 	PRINCIPAL_ID: randomUUID(),
@@ -89,9 +91,10 @@ try {
 			},
 		);
 	}
-	execFileSync("docker", ["network", "create", "--internal", edge], {
-		windowsHide: true,
-	});
+	for (const network of [edge, social])
+		execFileSync("docker", ["network", "create", "--internal", network], {
+			windowsHide: true,
+		});
 	try {
 		compose(["up", "--pull", "never", "--wait", "--wait-timeout", "60", "-d"]);
 		const result = compose(
@@ -104,7 +107,9 @@ try {
 		try {
 			compose(["down", "--volumes"]);
 		} finally {
-			execFileSync("docker", ["network", "rm", edge], { windowsHide: true });
+			execFileSync("docker", ["network", "rm", edge, social], {
+				windowsHide: true,
+			});
 		}
 	}
 } finally {

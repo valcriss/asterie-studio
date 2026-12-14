@@ -23,9 +23,9 @@ export const delivery = z.strictObject({
 	status: z.string(),
 	scheduledAt: z.string().nullable(),
 	timezone: z.string(),
-	remoteId: id.nullable(),
+	remoteId: z.string().nullable(),
 	errorCode: z.string().nullable(),
-	simulation: z.literal(true),
+	simulation: z.boolean(),
 });
 export const payload = z.strictObject({
 	mode: z.enum(["draft", "schedule"]),
