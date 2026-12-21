@@ -5,7 +5,7 @@ import { createRemoteJWKSet, type JWTVerifyGetKey, jwtVerify } from "jose";
 import { z } from "zod";
 import { id } from "../../contracts/src/index.js";
 import type { Studio } from "./db.js";
-import { catalog } from "./tools.js";
+import { catalog, shapeTools } from "./tools.js";
 
 const https = z.url({ protocol: /^https$/ }).refine((value) => {
 	const url = new URL(value);
@@ -156,6 +156,7 @@ export function remote(
 	});
 	server.post("/mcp", async (req, reply) => {
 		const mcp = catalog(studio, { brandId: config.BRAND_ID }, calendar);
+		shapeTools(mcp, process.env);
 		const transport = new StreamableHTTPServerTransport({
 			sessionIdGenerator: undefined,
 			enableJsonResponse: true,

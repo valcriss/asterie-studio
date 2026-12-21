@@ -5,7 +5,7 @@ import type { Payload } from "../packages/contracts/src/schedule.js";
 import type { Studio } from "../packages/server/src/db.js";
 import { slot } from "../packages/server/src/drafts.js";
 import { postiz, toHtml, toText } from "../packages/server/src/postiz.js";
-import { catalog } from "../packages/server/src/tools.js";
+import { catalog, shapeTools } from "../packages/server/src/tools.js";
 import { fakePostiz } from "./postiz.js";
 
 const caption = "Été : 600 € & <vous> ?\n\nLigne « deux »";
@@ -163,4 +163,19 @@ test("outils distants : description et annotations complètes", async () => {
 	const by = (n: string) => tools.find((t) => t.name === n)?.annotations;
 	expect(by("campaign_get")?.readOnlyHint).toBe(true);
 	expect(by("campaign_publish")?.destructiveHint).toBe(true);
+});
+
+test("variantes de diagnostic de tools/list", async () => {
+	const [left, right] = InMemoryTransport.createLinkedPair();
+	const client = new Client({ name: "test", version: "1" });
+	const mcp = catalog({} as Studio, { brandId: "b" });
+	shapeTools(mcp, { MCP_TOOLS_LIMIT: "1", MCP_TOOLS_CLEAN: "1" });
+	await mcp.connect(right);
+	await client.connect(left);
+	const { tools } = await client.listTools();
+	await client.close();
+	expect(tools).toHaveLength(1);
+	const text = JSON.stringify(tools[0]);
+	for (const key of ["execution", "$schema", '"format"', '"pattern"'])
+		expect(text).not.toContain(key);
 });

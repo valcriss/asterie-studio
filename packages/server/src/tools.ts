@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { z } from "zod";
 import {
 	assetImport,
@@ -34,6 +35,49 @@ const ecriture = {
 	idempotentHint: true,
 	openWorldHint: false,
 };
+
+type Json = Record<string, unknown>;
+function simplify(node: unknown): unknown {
+	if (Array.isArray(node)) return node.map(simplify);
+	if (node === null || typeof node !== "object") return node;
+	const out: Json = {};
+	for (const [key, value] of Object.entries(node as Json)) {
+		if (["$schema", "format", "pattern", "title"].includes(key)) continue;
+		out[key] = simplify(value);
+	}
+	return out;
+}
+
+// Variantes de diagnostic de tools/list : MCP_TOOLS_LIMIT garde les N premiers
+// outils, MCP_TOOLS_CLEAN=1 retire execution, $schema, format, pattern et title.
+export function shapeTools(
+	server: McpServer,
+	env: { MCP_TOOLS_LIMIT?: string; MCP_TOOLS_CLEAN?: string },
+) {
+	const limit = Number(env.MCP_TOOLS_LIMIT ?? 0);
+	if (!limit && env.MCP_TOOLS_CLEAN !== "1") return;
+	const handlers = (
+		server.server as unknown as {
+			_requestHandlers: Map<
+				string,
+				(request: unknown, extra: unknown) => Promise<{ tools: Json[] }>
+			>;
+		}
+	)._requestHandlers;
+	const original = handlers.get("tools/list");
+	if (!original) return;
+	server.server.setRequestHandler(ListToolsRequestSchema, async (...args) => {
+		const result = await original(...(args as [unknown, unknown]));
+		let tools = result.tools;
+		if (limit) tools = tools.slice(0, limit);
+		if (env.MCP_TOOLS_CLEAN === "1")
+			tools = tools.map(({ execution: _execution, ...tool }) => ({
+				...tool,
+				inputSchema: simplify(tool.inputSchema),
+			}));
+		return { ...result, tools } as never;
+	});
+}
 
 async function call(run: () => Promise<unknown>) {
 	try {
