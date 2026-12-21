@@ -137,3 +137,30 @@ test("outils distants : programmer sans passer par l’approbation locale", asyn
 	expect(open).not.toContain("post_approve");
 	expect(await names()).toContain("post_approve");
 });
+
+test("outils distants : description et annotations complètes", async () => {
+	const nothing = async () => null;
+	const [left, right] = InMemoryTransport.createLinkedPair();
+	const client = new Client({ name: "test", version: "1" });
+	await catalog(
+		{} as Studio,
+		{ brandId: "b" },
+		{
+			publish: nothing,
+			reschedule: nothing,
+			unschedule: nothing,
+		},
+	).connect(right);
+	await client.connect(left);
+	const { tools } = await client.listTools();
+	await client.close();
+	for (const t of tools) {
+		expect(t.description?.length, t.name).toBeGreaterThan(10);
+		expect(typeof t.annotations?.readOnlyHint, t.name).toBe("boolean");
+		expect(typeof t.annotations?.destructiveHint, t.name).toBe("boolean");
+		expect(typeof t.annotations?.openWorldHint, t.name).toBe("boolean");
+	}
+	const by = (n: string) => tools.find((t) => t.name === n)?.annotations;
+	expect(by("campaign_get")?.readOnlyHint).toBe(true);
+	expect(by("campaign_publish")?.destructiveHint).toBe(true);
+});
