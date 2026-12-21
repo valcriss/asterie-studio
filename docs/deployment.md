@@ -74,6 +74,10 @@ Studio r5 utilise les deux images publiques du [tag 0.1.0-rc.1](https://github.c
 
 La révision r6 renseigne MCP_SUBJECT avec le sujet du titulaire. Le fournisseur Authentik et l’application asterie-studio sont décrits en D21. Le connecteur Claude a été vérifié avec une campagne fictive le 13 décembre 2026.
 
+## Mise à jour de Studio sans build sur le serveur
+
+Ne plus construire l’image Studio sur monserveur : un build sans `--target runtime` produit l’image ops, qui refuse de démarrer. Pousser un tag SemVer sur main (images.yml) puis tirer `ghcr.io/valcriss/asterie-studio:<tag>@sha256:<empreinte du manifeste relevée dans les journaux de publication>`. Sauvegarder le `.env` de la stack, remplacer STUDIO_IMAGE, recréer seulement `studio-mcp text-api image-api` avec le nom de projet existant (`docker compose -p asterie-studio up -d --no-deps …`), vérifier les services sains et la réponse 401 anonyme sur `/mcp`, et conserver l’ancienne valeur pour un retour arrière. Reporter la valeur dans Infrastructure.
+
 Postiz reste en r3. Postiz v2.26.4 et dépendances par empreinte. Les deux réseaux ont été raccordés à chaud à Traefik. La révision manage r31 enregistre ces rattachements pour le prochain déploiement, sans redémarrage de la passerelle existante. Conserver cette modification lors des révisions ultérieures.
 
 Sur disques chargés, laisser finir la synchronisation initiale. Les délais PostgreSQL sont de dix minutes. Le contrôle Docker de Postiz accepte la redirection de la racine avant la disponibilité du backend. Contrôler aussi les réponses 200 de /auth et /api/auth/can-register sous protection HTTP. Ne jamais journaliser une URL de redirection contenant des identifiants.
