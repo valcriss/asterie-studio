@@ -58,18 +58,47 @@ export function remote(
 		});
 	});
 	server.addHook("onRequest", async (req, reply) => {
+		if (req.url.startsWith("/health/")) return;
+		reply.raw.once("finish", () => {
+			const body = req.body as { method?: unknown } | undefined;
+			const header = (name: string) => {
+				const value = req.headers[name];
+				return typeof value === "string" ? value.slice(0, 120) : undefined;
+			};
+			console.log(
+				JSON.stringify({
+					trace: "mcp",
+					method: req.method,
+					url: req.url.slice(0, 120),
+					rpc: typeof body?.method === "string" ? body.method : undefined,
+					status: reply.raw.statusCode,
+					ua: header("user-agent"),
+					origin: header("origin"),
+					accept: header("accept"),
+					contentType: header("content-type"),
+					protocol: header("mcp-protocol-version"),
+					session: header("mcp-session-id") ? "oui" : undefined,
+					auth: req.headers.authorization ? "oui" : "non",
+					responseType: String(reply.raw.getHeader("content-type") ?? ""),
+				}),
+			);
+		});
+	});
+	server.addHook("onRequest", async (req, reply) => {
 		reply.header("Cache-Control", "no-store").header("X-Request-Id", req.id);
 		if (req.url === "/health/live" || req.url === "/health/ready") return;
+		const wellKnown =
+			req.url === metadataPath ||
+			req.url === "/.well-known/oauth-protected-resource";
+		if (wellKnown) reply.header("Access-Control-Allow-Origin", "*");
 		if (
 			req.headers.host !== new URL(origin).host ||
-			(req.headers.origin !== undefined && req.headers.origin !== origin)
+			(!wellKnown &&
+				req.headers.origin !== undefined &&
+				req.headers.origin !== origin)
 		)
 			return reply.code(403).send({ message: "Origine refusée" });
-		if (
-			req.url === metadataPath ||
-			req.url === "/.well-known/oauth-protected-resource"
-		)
-			return;
+		if (wellKnown) return;
 		if (req.url !== "/mcp")
 			return reply.code(404).send({ message: "Route introuvable" });
 		const challenge = `Bearer resource_metadata="${origin}${metadataPath}", scope="${scope}"`;
