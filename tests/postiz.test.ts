@@ -165,11 +165,11 @@ test("outils distants : description et annotations complètes", async () => {
 	expect(by("campaign_publish")?.destructiveHint).toBe(true);
 });
 
-test("variantes de diagnostic de tools/list", async () => {
+test("tools/list nettoyé par défaut et limitable", async () => {
 	const [left, right] = InMemoryTransport.createLinkedPair();
 	const client = new Client({ name: "test", version: "1" });
 	const mcp = catalog({} as Studio, { brandId: "b" });
-	shapeTools(mcp, { MCP_TOOLS_LIMIT: "1", MCP_TOOLS_CLEAN: "1" });
+	shapeTools(mcp, { MCP_TOOLS_LIMIT: "1" });
 	await mcp.connect(right);
 	await client.connect(left);
 	const { tools } = await client.listTools();

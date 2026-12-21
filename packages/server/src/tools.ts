@@ -48,14 +48,16 @@ function simplify(node: unknown): unknown {
 	return out;
 }
 
-// Variantes de diagnostic de tools/list : MCP_TOOLS_LIMIT garde les N premiers
-// outils, MCP_TOOLS_CLEAN=1 retire execution, $schema, format, pattern et title.
+// ChatGPT rejette le tools/list brut du SDK : par défaut, retire execution,
+// $schema, format, pattern et title (MCP_TOOLS_CLEAN=0 pour désactiver).
+// MCP_TOOLS_LIMIT garde les N premiers outils (diagnostic).
 export function shapeTools(
 	server: McpServer,
 	env: { MCP_TOOLS_LIMIT?: string; MCP_TOOLS_CLEAN?: string },
 ) {
 	const limit = Number(env.MCP_TOOLS_LIMIT ?? 0);
-	if (!limit && env.MCP_TOOLS_CLEAN !== "1") return;
+	const clean = env.MCP_TOOLS_CLEAN !== "0";
+	if (!limit && !clean) return;
 	const handlers = (
 		server.server as unknown as {
 			_requestHandlers: Map<
@@ -70,7 +72,7 @@ export function shapeTools(
 		const result = await original(...(args as [unknown, unknown]));
 		let tools = result.tools;
 		if (limit) tools = tools.slice(0, limit);
-		if (env.MCP_TOOLS_CLEAN === "1")
+		if (clean)
 			tools = tools.map(({ execution: _execution, ...tool }) => ({
 				...tool,
 				inputSchema: simplify(tool.inputSchema),
