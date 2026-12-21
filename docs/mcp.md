@@ -87,3 +87,5 @@ campaign_get conserve le statut éditorial draft et fournit séparément deliver
 `campaign_unschedule` prend campaignId et postIds. Il remet en brouillon des publications `scheduled` non modifiées dans Postiz.
 
 Ces deux outils n’existent que sur le serveur distant avec la clé Postiz. Celui-ci ne propose alors plus `post_approve`, qui renvoyait l’agent vers une confirmation locale. En cas d’`uncertain`, vérifier Postiz avant toute autre demande.
+
+Chaque outil déclare une description et les annotations MCP `readOnlyHint`, `destructiveHint`, `idempotentHint` et `openWorldHint`, comme le MCP d’Infrastructure que ChatGPT accepte : lecture seule pour les consultations, écriture non destructive pour les mutations rejouables par requestId, destructif et ouvert sur l’extérieur pour `campaign_publish` et `campaign_unschedule`. Un test de régression vérifie la présence de ces métadonnées. Les clients qui envoient `server/discover` reçoivent un refus de version de protocole, puis se replient sur `initialize` : comportement du SDK, conservé.
